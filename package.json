@@ -1,0 +1,21 @@
+{
+  "name": "spriteline",
+  "version": "1.0.0",
+  "description": "A single-file pixel art editor and sprite sheet composer for indie game development.",
+  "private": false,
+  "type": "commonjs",
+  "scripts": {
+    "start": "npx serve .",
+    "test": "node tools/check-html-script.cjs"
+  },
+  "keywords": [
+    "pixel-art",
+    "sprite-editor",
+    "spritesheet",
+    "canvas",
+    "game-development"
+  ],
+  "author": "",
+  "license": "UNLICENSED",
+  "devDependencies": {}
+}

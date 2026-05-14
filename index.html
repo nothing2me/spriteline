@@ -1,0 +1,2971 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spriteline</title>
+  <meta name="description" content="Spriteline is a single-file pixel art editor and sprite sheet composer for indie game development.">
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --panel: #121722;
+      --panel2: #171d2a;
+      --line: #2a3548;
+      --line2: #3a4a62;
+      --text: #dbe6f7;
+      --muted: #8290a5;
+      --accent: #45f5df;
+      --hot: #ff477e;
+      --warn: #ffc857;
+      --ok: #78ff8b;
+      --shadow: rgba(0, 0, 0, 0.35);
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, Segoe UI, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--bg); color: var(--text); }
+    body { display: grid; grid-template-rows: 44px 1fr; }
+    button, input, select { font: inherit; }
+    button {
+      border: 1px solid var(--line2);
+      background: #182033;
+      color: var(--text);
+      min-height: 30px;
+      padding: 6px 10px;
+      cursor: pointer;
+      border-radius: 4px;
+    }
+    button:hover { border-color: var(--accent); color: #fff; }
+    button.active { background: rgba(69, 245, 223, 0.13); border-color: var(--accent); color: var(--accent); }
+    input, select {
+      border: 1px solid var(--line2);
+      background: #090d15;
+      color: var(--text);
+      min-height: 30px;
+      padding: 5px 7px;
+      border-radius: 4px;
+    }
+    input[type="number"] { width: 74px; }
+    input[type="color"] { width: 42px; padding: 2px; }
+    input[type="file"] { width: 100%; }
+    textarea {
+      width: 100%;
+      min-height: 78px;
+      resize: vertical;
+      border: 1px solid var(--line2);
+      background: #090d15;
+      color: var(--text);
+      padding: 7px;
+      border-radius: 4px;
+      font: 12px/1.45 Consolas, ui-monospace, monospace;
+    }
+    label { color: var(--muted); font-size: 12px; }
+    .topbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--line);
+      background: #0e1320;
+      box-shadow: 0 2px 14px var(--shadow);
+      z-index: 5;
+    }
+    .brand { font-weight: 800; letter-spacing: 0.04em; color: #fff; margin-right: 8px; white-space: nowrap; }
+    .tabs { display: flex; gap: 6px; }
+    .topbar .spacer { flex: 1; }
+    .status { color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .workspace { min-height: 0; display: grid; }
+    .module { min-height: 0; display: none; grid-template-columns: 248px 1fr 286px; }
+    .module.active { display: grid; }
+    .side, .right {
+      min-height: 0;
+      overflow: auto;
+      border-right: 1px solid var(--line);
+      background: var(--panel);
+    }
+    .right { border-right: 0; border-left: 1px solid var(--line); }
+    .stage {
+      position: relative;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+      background:
+        linear-gradient(45deg, rgba(255,255,255,0.025) 25%, transparent 25% 75%, rgba(255,255,255,0.025) 75%),
+        linear-gradient(45deg, rgba(255,255,255,0.025) 25%, transparent 25% 75%, rgba(255,255,255,0.025) 75%);
+      background-size: 24px 24px;
+      background-position: 0 0, 12px 12px;
+    }
+    .stage.white-wallpaper {
+      background: #fff;
+    }
+    canvas { image-rendering: pixelated; }
+    .canvas-wrap { position: absolute; inset: 0; cursor: crosshair; }
+    .panel { padding: 12px; border-bottom: 1px solid var(--line); }
+    .panel h2 {
+      margin: 0 0 10px;
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      color: var(--accent);
+      text-transform: uppercase;
+    }
+    .row { display: flex; gap: 8px; align-items: center; margin: 8px 0; flex-wrap: wrap; }
+    .row.tight { gap: 5px; }
+    .row > label { display: grid; gap: 4px; }
+    .trace-slider { flex: 1 1 100px; }
+    .trace-slider input[type="range"] { width: 100%; min-height: 24px; padding: 0; }
+    .trace-slider span { color: var(--text); font-size: 11px; text-align: right; }
+    .tool-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .tool-grid button { padding: 6px 4px; font-size: 12px; }
+    .hint { color: var(--muted); font-size: 11px; line-height: 1.45; }
+    .library {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .sprite-card {
+      border: 1px solid var(--line);
+      background: #0d1220;
+      border-radius: 5px;
+      padding: 7px;
+      cursor: grab;
+      min-width: 0;
+    }
+    .sprite-card.active { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(69, 245, 223, 0.3); }
+    .sprite-thumb {
+      display: grid;
+      place-items: center;
+      height: 74px;
+      margin-bottom: 5px;
+      background:
+        linear-gradient(45deg, #1b2230 25%, transparent 25% 75%, #1b2230 75%),
+        linear-gradient(45deg, #1b2230 25%, transparent 25% 75%, #1b2230 75%),
+        #101622;
+      background-size: 12px 12px;
+      background-position: 0 0, 6px 6px;
+      overflow: hidden;
+      border-radius: 3px;
+    }
+    .sprite-thumb canvas { max-width: 100%; max-height: 100%; }
+    .sprite-name { font-size: 11px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .palette { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; }
+    .swatch {
+      aspect-ratio: 1;
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 3px;
+      cursor: pointer;
+      box-shadow: inset 0 0 0 1px rgba(0,0,0,0.4);
+    }
+    .swatch.active { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .layer-list { display: grid; gap: 6px; }
+    .layer-item {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 6px;
+      align-items: center;
+      padding: 7px;
+      border: 1px solid var(--line);
+      background: #0d1220;
+      border-radius: 4px;
+    }
+    .layer-item.active { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(69, 245, 223, 0.22); }
+    .layer-item input[type="text"] { width: 100%; min-width: 0; }
+    .layer-item select { width: 100%; min-height: 26px; padding: 3px 6px; }
+    .layer-item button { min-height: 26px; padding: 3px 6px; }
+    .layer-toggles { display: flex; gap: 5px; align-items: center; }
+    .layer-toggles label { display: inline-flex; gap: 3px; align-items: center; }
+    .layer-opacity { width: 100%; }
+    .palette-chip-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+    .palette-chip { width: 18px; height: 18px; border: 1px solid rgba(255,255,255,0.22); border-radius: 3px; }
+    .composer-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .composer-controls label { display: grid; gap: 4px; }
+    .cell-list { display: grid; gap: 7px; }
+    .cell-item {
+      display: grid;
+      grid-template-columns: 58px 1fr;
+      gap: 8px;
+      align-items: center;
+      padding: 7px;
+      border: 1px solid var(--line);
+      background: #0d1220;
+      border-radius: 4px;
+    }
+    .cell-item.active { border-color: var(--accent); }
+    .cell-preview {
+      width: 52px;
+      height: 52px;
+      background:
+        linear-gradient(45deg, #202838 25%, transparent 25% 75%, #202838 75%),
+        linear-gradient(45deg, #202838 25%, transparent 25% 75%, #202838 75%),
+        #101622;
+      background-size: 10px 10px;
+      background-position: 0 0, 5px 5px;
+      display: grid;
+      place-items: center;
+    }
+    .cell-preview canvas { max-width: 48px; max-height: 48px; }
+    .cell-meta { min-width: 0; display: grid; gap: 5px; }
+    .cell-meta input { width: 100%; }
+    .drop-zone {
+      border: 1px dashed var(--line2);
+      background: rgba(69, 245, 223, 0.04);
+      padding: 9px;
+      border-radius: 5px;
+    }
+    .danger { color: var(--hot); }
+    .download-link { display: none; }
+    .hidden { display: none !important; }
+    .kbd { border: 1px solid var(--line2); border-bottom-color: #111827; padding: 1px 5px; border-radius: 3px; color: var(--text); background: #101827; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Spriteline</div>
+    <nav class="tabs">
+      <button id="editorTab" class="active" type="button">Sprite Editor</button>
+      <button id="composerTab" type="button">Sheet Composer</button>
+    </nav>
+    <div class="spacer"></div>
+    <button id="saveStateBtn" type="button">Save</button>
+    <button id="exportProjectBtn" type="button">Export Project</button>
+    <button id="importProjectBtn" type="button">Import Project</button>
+    <input id="importProjectInput" class="download-link" type="file" accept="application/json,.json">
+    <button id="resetStateBtn" type="button">Reset</button>
+    <div id="status" class="status">Ready</div>
+  </header>
+
+  <main class="workspace">
+    <section id="editorModule" class="module active">
+      <aside class="side">
+        <div class="panel">
+          <h2>Canvas</h2>
+          <div class="row">
+            <label>W <input id="spriteW" type="number" min="1" max="256" value="32"></label>
+            <label>H <input id="spriteH" type="number" min="1" max="256" value="32"></label>
+            <button id="newSpriteBtn" type="button">New</button>
+          </div>
+          <div class="row">
+            <input id="spriteName" placeholder="sprite name" value="sprite_0">
+            <button id="saveSpriteBtn" type="button">Save Sprite</button>
+          </div>
+          <p class="hint">Wheel zooms. Hold <span class="kbd">Space</span> or middle mouse to pan. Ctrl+Z/Y undo/redo.</p>
+        </div>
+        <div class="panel">
+          <h2>Tools</h2>
+          <div id="toolGrid" class="tool-grid">
+            <button data-tool="pencil" class="active" type="button">Pencil</button>
+            <button data-tool="eraser" type="button">Eraser</button>
+            <button data-tool="fill" type="button">Fill</button>
+            <button data-tool="eyedropper" type="button">Pick</button>
+            <button data-tool="rectangle" type="button">Rect</button>
+            <button data-tool="ellipse" type="button">Ellipse</button>
+            <button data-tool="rectSelect" type="button">Rect Sel</button>
+            <button data-tool="ellipseSelect" type="button">Oval Sel</button>
+            <button data-tool="move" type="button">Move</button>
+          </div>
+          <div class="row">
+            <label><input id="onionToggle" type="checkbox"> onion skin</label>
+            <label><input id="gridToggle" type="checkbox" checked> grid</label>
+            <button id="whiteWallpaperBtn" type="button">White BG</button>
+          </div>
+        </div>
+        <div class="panel">
+          <h2>Symmetry</h2>
+          <div class="row">
+            <button id="mirrorXBtn" type="button">Mirror X (V)</button>
+            <button id="mirrorYBtn" type="button">Mirror Y (H)</button>
+          </div>
+          <p class="hint">Draw on one side to mirror across the line.</p>
+        </div>
+        <div class="panel">
+          <div class="row">
+            <button id="copySelectionBtn" type="button">Copy</button>
+            <button id="pasteSelectionBtn" type="button">Paste</button>
+          </div>
+        </div>
+        <div class="panel">
+          <h2>Shape Settings</h2>
+          <div class="row">
+            <label><input id="shapeFill" type="checkbox" checked> fill</label>
+            <label><input id="shapeStroke" type="checkbox"> stroke</label>
+          </div>
+          <div class="row">
+            <label>Size <input id="shapeStrokeSize" type="number" min="1" max="16" value="1"></label>
+            <label>Color <input id="shapeStrokeColor" type="color" value="#ffffff"></label>
+          </div>
+        </div>
+        <div class="panel">
+          <h2>Pencil Settings</h2>
+          <div class="row">
+            <label>Size <input id="brushSize" type="number" min="1" max="16" value="1"></label>
+            <label>Shape 
+              <select id="brushShape">
+                <option value="square">Square</option>
+                <option value="circle">Circle</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <div class="panel">
+          <h2>Trace Overlay</h2>
+          <label>Import image <input id="overlayImageInput" type="file" accept="image/png,image/*"></label>
+          <div class="row">
+            <label><input id="overlayVisible" type="checkbox" checked> visible</label>
+            <button id="clearOverlayBtn" type="button">Clear</button>
+          </div>
+          <div class="row">
+            <label>Opacity <input id="overlayOpacity" type="range" min="0" max="100" value="50"></label>
+            <label>Pixelize <input id="overlayPixelize" type="range" min="1" max="32" value="1"></label>
+          </div>
+          <div class="row">
+            <label class="trace-slider">X <input id="overlayX" type="range" min="-64" max="64" step="0.25" value="0"><span id="overlayXValue">0</span></label>
+            <label class="trace-slider">Y <input id="overlayY" type="range" min="-64" max="64" step="0.25" value="0"><span id="overlayYValue">0</span></label>
+          </div>
+          <div class="row">
+            <label>Scale <input id="overlayScale" type="number" min="0.01" max="32" step="0.05" value="1"></label>
+            <label>Rot <input id="overlayRotation" type="number" step="1" value="0"></label>
+          </div>
+          <div class="row">
+            <button id="fitOverlayBtn" type="button">Fit</button>
+            <button id="bakeOverlayBtn" type="button">Bake to Sprite</button>
+          </div>
+          <p class="hint">Pixelize controls image block size. Bake converts the transformed overlay into editable pixels.</p>
+        </div>
+        <div class="panel">
+          <h2>Palette</h2>
+          <div class="row">
+            <input id="colorPicker" type="color" value="#45f5df">
+            <button id="addColorBtn" type="button">Add</button>
+            <button id="savePaletteBtn" type="button">Save Palette</button>
+          </div>
+          <div id="palette" class="palette"></div>
+          <div id="savedPalettes" class="row tight"></div>
+        </div>
+      </aside>
+      <section id="editorStage" class="stage">
+        <div id="editorWrap" class="canvas-wrap">
+          <canvas id="editorCanvas"></canvas>
+        </div>
+      </section>
+      <aside class="right">
+        <div class="panel">
+          <h2>Layers</h2>
+          <div class="row tight">
+            <button id="addLayerBtn" type="button">Add</button>
+            <button id="addPaletteLayerBtn" type="button">Palette</button>
+            <button id="duplicateLayerBtn" type="button">Duplicate</button>
+            <button id="deleteLayerBtn" type="button">Delete</button>
+          </div>
+          <div class="row tight">
+            <button id="layerUpBtn" type="button">Move Up</button>
+            <button id="layerDownBtn" type="button">Move Down</button>
+            <button id="mergeLayerBtn" type="button">Merge Down</button>
+          </div>
+          <div class="row tight">
+            <button id="exportLayerBtn" type="button">Export Layer PNG</button>
+            <button id="exportAllLayersBtn" type="button">Export All Layers</button>
+          </div>
+          <div id="layerList" class="layer-list"></div>
+          <p class="hint">Select a visible layer to edit it. Layers above the active layer are dimmed in the editor so lower-layer edits stay visible.</p>
+        </div>
+        <div id="paletteLayerPanel" class="panel hidden">
+          <h2>Palette Layer</h2>
+          <div class="row">
+            <label>Mapping
+              <select id="paletteLayerMapMode">
+                <option value="luminance">Luminance ramp</option>
+                <option value="nearest">Nearest color</option>
+              </select>
+            </label>
+            <button id="paletteLayerReverseBtn" type="button">Reverse</button>
+          </div>
+          <label>Palette hexes, JSON, Lospec/PixilArt URL, or text
+            <textarea id="paletteLayerInput" spellcheck="false" placeholder="#000000 #3a3a3a #8e3f43 #c8a86a #e8ebdd"></textarea>
+          </label>
+          <div class="row tight">
+            <button id="applyPaletteLayerBtn" type="button">Apply Palette</button>
+            <button id="capturePaletteLayerBtn" type="button">Use Current</button>
+          </div>
+          <label>Import palette file <input id="paletteLayerFile" type="file" accept="application/json,.json,.hex,.txt,.gpl,.pal"></label>
+          <div id="paletteLayerPreview" class="palette-chip-row"></div>
+          <p class="hint">Palette layers remap every visible layer below them. Use layer opacity as strength, then save/export to flatten the result.</p>
+        </div>
+        <div class="panel">
+          <h2>Sprite Library</h2>
+          <div class="drop-zone">
+            <label>Import PNG <input id="importSpritePng" type="file" accept="image/png,image/*"></label>
+          </div>
+        </div>
+        <div id="spriteLibrary" class="panel library"></div>
+      </aside>
+    </section>
+
+    <section id="composerModule" class="module">
+      <aside class="side">
+        <div class="panel">
+          <h2>Sheet Grid</h2>
+          <div class="composer-controls">
+            <label>Cols <input id="sheetCols" type="number" min="1" max="64" value="8"></label>
+            <label>Rows <input id="sheetRows" type="number" min="1" max="64" value="4"></label>
+            <label>Cell W <input id="cellW" type="number" min="1" max="256" value="32"></label>
+            <label>Cell H <input id="cellH" type="number" min="1" max="256" value="32"></label>
+          </div>
+          <div class="row">
+            <button id="applySheetBtn" type="button">Apply Grid</button>
+            <button id="clearSheetBtn" type="button">Clear</button>
+          </div>
+          <div class="row">
+            <label><input id="sheetGridToggle" type="checkbox" checked> grid</label>
+            <label><input id="labelsToggle" type="checkbox" checked> labels</label>
+          </div>
+          <p class="hint">Drag sprites from the library into cells. Drag occupied cells to swap/rearrange.</p>
+        </div>
+        <div class="panel">
+          <h2>Export</h2>
+          <div class="row tight">
+            <button id="exportPngBtn" type="button">PNG</button>
+            <button id="exportJsonBtn" type="button">JSON</button>
+            <button id="exportZipBtn" type="button">Sprites ZIP</button>
+          </div>
+          <a id="downloadLink" class="download-link"></a>
+        </div>
+        <div class="panel">
+          <h2>Import Sheet</h2>
+          <label>PNG <input id="importSheetPng" type="file" accept="image/png,image/*"></label>
+          <label>JSON <input id="importSheetJson" type="file" accept="application/json,.json"></label>
+          <button id="importSheetBtn" type="button">Reconstruct</button>
+        </div>
+      </aside>
+      <section class="stage">
+        <div id="composerWrap" class="canvas-wrap">
+          <canvas id="composerCanvas"></canvas>
+        </div>
+      </section>
+      <aside class="right">
+        <div class="panel">
+          <h2>Library</h2>
+          <div id="composerLibrary" class="library"></div>
+        </div>
+        <div class="panel">
+          <h2>Selected Cell</h2>
+          <div id="selectedCellInfo" class="hint">No cell selected.</div>
+          <div class="row">
+            <input id="cellTagInput" placeholder="tag label">
+            <button id="applyTagBtn" type="button">Tag</button>
+          </div>
+          <div class="row tight">
+            <button id="duplicateCellSpriteBtn" type="button">Duplicate Sprite</button>
+            <button id="removeCellBtn" type="button">Remove Sprite</button>
+          </div>
+        </div>
+        <div class="panel">
+          <h2>Occupied Cells</h2>
+          <div id="cellList" class="cell-list"></div>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <script>
+  (() => {
+    const STORAGE_KEY = "spritelineStateV1";
+    const $ = (id) => document.getElementById(id);
+    const editorCanvas = $("editorCanvas");
+    const editorCtx = editorCanvas.getContext("2d");
+    const composerCanvas = $("composerCanvas");
+    const composerCtx = composerCanvas.getContext("2d");
+    const state = {
+      module: "editor",
+      tool: "pencil",
+      color: "#45f5df",
+      palette: ["#000000", "#ffffff", "#45f5df", "#ff477e", "#ffc857", "#78ff8b", "#6f7dff", "#8b5cf6"],
+      palettes: [],
+      sprites: [],
+      activeSpriteId: null,
+      clipboard: null,
+      editor: {
+        name: "sprite_0",
+        w: 32,
+        h: 32,
+        pixels: null,
+        layers: [],
+        activeLayerId: null,
+        zoom: 16,
+        panX: 0,
+        panY: 0,
+        showGrid: true,
+        whiteWallpaper: false,
+        onion: false,
+        mirrorX: false,
+        mirrorY: false,
+        undo: [],
+        redo: [],
+        selection: null,
+        floating: null,
+        overlay: {
+          dataUrl: "",
+          image: null,
+          visible: true,
+          opacity: 0.5,
+          x: 0,
+          y: 0,
+          scale: 1,
+          rotation: 0,
+          pixelize: 1
+        }
+      },
+      sheet: {
+        cols: 8,
+        rows: 4,
+        cellW: 32,
+        cellH: 32,
+        cells: [],
+        zoom: 3,
+        panX: 0,
+        panY: 0,
+        showGrid: true,
+        showLabels: true,
+        selected: null
+      },
+      shape: {
+        fill: true,
+        stroke: false,
+        strokeSize: 1,
+        strokeColor: "#ffffff"
+      },
+      preview: null,
+      brush: {
+        size: 1,
+        shape: "square"
+      }
+    };
+    let drawing = false;
+    let panning = false;
+    let panStart = null;
+    let dragStart = null;
+    let composerDragIndex = null;
+    let pendingSheetImage = null;
+    let pendingSheetJson = null;
+    const overlayPixelCache = { key: "", canvas: null };
+
+    function status(text) {
+      $("status").textContent = text;
+      window.clearTimeout(status._t);
+      status._t = window.setTimeout(() => $("status").textContent = "Ready", 2200);
+    }
+
+    function makePixels(w, h, fill = "#00000000") {
+      return Array.from({ length: w * h }, () => fill);
+    }
+
+    function clonePixels(pixels) {
+      return pixels.slice();
+    }
+
+    function clonePixelEntries(pixels) {
+      return pixels.map((p) => ({ ...p }));
+    }
+
+    function makeLayer(name, w = state.editor.w, h = state.editor.h, pixels = null) {
+      return {
+        id: crypto.randomUUID(),
+        name,
+        mode: "normal",
+        visible: true,
+        locked: false,
+        opacity: 1,
+        palette: state.palette.slice(),
+        mapMode: "luminance",
+        pixels: pixels ? clonePixels(pixels) : makePixels(w, h)
+      };
+    }
+
+    function cloneLayers(layers) {
+      return (layers || []).map((layer) => ({
+        ...layer,
+        palette: Array.isArray(layer.palette) ? layer.palette.slice() : state.palette.slice(),
+        pixels: clonePixels(layer.pixels || makePixels(state.editor.w, state.editor.h))
+      }));
+    }
+
+    function ensureEditorLayers() {
+      const e = state.editor;
+      const expected = e.w * e.h;
+      if (!Array.isArray(e.layers) || !e.layers.length) {
+        e.layers = [makeLayer("Layer 1", e.w, e.h, e.pixels || makePixels(e.w, e.h))];
+      }
+      e.layers.forEach((layer, index) => {
+        if (!layer.id) layer.id = crypto.randomUUID();
+        if (!layer.name) layer.name = `Layer ${index + 1}`;
+        if (!layer.mode) layer.mode = "normal";
+        if (layer.visible === undefined) layer.visible = true;
+        if (layer.locked === undefined) layer.locked = false;
+        if (!Array.isArray(layer.palette)) layer.palette = state.palette.slice();
+        if (!layer.mapMode) layer.mapMode = "luminance";
+        if (!Number.isFinite(Number(layer.opacity))) layer.opacity = 1;
+        layer.opacity = Math.max(0, Math.min(1, Number(layer.opacity)));
+        if (!Array.isArray(layer.pixels)) layer.pixels = makePixels(e.w, e.h);
+        if (layer.pixels.length !== expected) {
+          const resized = makePixels(e.w, e.h);
+          const copy = Math.min(resized.length, layer.pixels.length);
+          for (let i = 0; i < copy; i++) resized[i] = layer.pixels[i];
+          layer.pixels = resized;
+        }
+      });
+      if (!e.layers.some((layer) => layer.id === e.activeLayerId)) {
+        e.activeLayerId = e.layers[e.layers.length - 1].id;
+      }
+      return e.layers;
+    }
+
+    function activeLayer() {
+      const e = state.editor;
+      if (!Array.isArray(e.layers) || !e.layers.length) {
+        e.layers = [makeLayer("Layer 1", e.w, e.h, e.pixels || makePixels(e.w, e.h))];
+      }
+      let layer = e.layers.find((item) => item.id === e.activeLayerId);
+      if (!layer) {
+        layer = e.layers[e.layers.length - 1];
+        e.activeLayerId = layer.id;
+      }
+      return layer;
+    }
+
+    function activePixels() {
+      return activeLayer().pixels;
+    }
+
+    function activeLayerEditBlockReason() {
+      const layer = activeLayer();
+      if (layer.locked) return "Active layer is locked";
+      if (layer.mode === "palette") return "Palette shader layers cannot be painted directly";
+      if (layer.visible === false) return "Active layer is hidden";
+      if (Number(layer.opacity ?? 1) <= 0) return "Active layer opacity is 0%";
+      return "";
+    }
+
+    function activeLayerEditable() {
+      return !activeLayerEditBlockReason();
+    }
+
+    function compositePixel(dst, srcColor, opacity = 1) {
+      const src = parsePixelColor(srcColor);
+      if (!src || opacity <= 0) return dst;
+      const dstRgba = parsePixelColor(dst) || [0, 0, 0, 0];
+      const sa = Math.max(0, Math.min(1, (src[3] / 255) * opacity));
+      const da = dstRgba[3] / 255;
+      const outA = sa + da * (1 - sa);
+      if (outA <= 0) return "#00000000";
+      const out = [0, 1, 2].map((i) => Math.round((src[i] * sa + dstRgba[i] * da * (1 - sa)) / outA));
+      return `#${hex(out[0])}${hex(out[1])}${hex(out[2])}${hex(Math.round(outA * 255))}`;
+    }
+
+    function colorFromRgba(rgba) {
+      if (!rgba || rgba[3] <= 0) return "#00000000";
+      return `#${hex(rgba[0])}${hex(rgba[1])}${hex(rgba[2])}${hex(rgba[3])}`;
+    }
+
+    function colorLuminance(rgba) {
+      if (!rgba) return 0;
+      return (rgba[0] * 0.2126 + rgba[1] * 0.7152 + rgba[2] * 0.0722) / 255;
+    }
+
+    function normalizedPalette(layer) {
+      const colors = (layer.palette || []).map(normalizeHexColor).filter(Boolean);
+      return colors.length ? colors : state.palette.map(normalizeHexColor).filter(Boolean);
+    }
+
+    function applyPaletteToPixel(color, layer) {
+      const rgba = parsePixelColor(color);
+      if (!rgba) return "#00000000";
+      const palette = normalizedPalette(layer).map(parsePixelColor).filter(Boolean);
+      if (!palette.length) return color;
+      if (layer.mapMode === "nearest") {
+        let best = palette[0];
+        let bestDist = Infinity;
+        for (const p of palette) {
+          const dist = (rgba[0] - p[0]) ** 2 + (rgba[1] - p[1]) ** 2 + (rgba[2] - p[2]) ** 2;
+          if (dist < bestDist) {
+            bestDist = dist;
+            best = p;
+          }
+        }
+        return colorFromRgba([best[0], best[1], best[2], rgba[3]]);
+      }
+      const ramp = palette.slice().sort((a, b) => colorLuminance(a) - colorLuminance(b));
+      const index = Math.round(colorLuminance(rgba) * (ramp.length - 1));
+      const picked = ramp[Math.max(0, Math.min(ramp.length - 1, index))];
+      return colorFromRgba([picked[0], picked[1], picked[2], rgba[3]]);
+    }
+
+    function applyPaletteLayerToPixels(pixels, layer, w, h) {
+      const opacity = Math.max(0, Math.min(1, Number(layer.opacity ?? 1)));
+      if (opacity <= 0) return pixels;
+      const out = pixels.slice();
+      for (let i = 0; i < out.length; i++) {
+        const mapped = applyPaletteToPixel(out[i], layer);
+        out[i] = opacity >= 1 ? mapped : compositePixel(out[i], mapped, opacity);
+      }
+      return out;
+    }
+
+    function flattenLayers(layers, w, h, options = {}) {
+      const out = makePixels(w, h);
+      (layers || []).forEach((layer, index) => {
+        if (layer.visible === false) return;
+        const opacityScale = typeof options.opacityScaleForLayer === "function" ? options.opacityScaleForLayer(layer, index) : 1;
+        if (layer.mode === "palette") {
+          const mapped = applyPaletteLayerToPixels(out, { ...layer, opacity: (layer.opacity ?? 1) * opacityScale }, w, h);
+          out.splice(0, out.length, ...mapped);
+          return;
+        }
+        const opacity = Math.max(0, Math.min(1, Number(layer.opacity ?? 1) * opacityScale));
+        for (let i = 0; i < out.length; i++) {
+          out[i] = compositePixel(out[i], layer.pixels?.[i], opacity);
+        }
+      });
+      return out;
+    }
+
+    function refreshEditorComposite() {
+      // no-op: pixels are always resolved through activeLayer() by ID
+    }
+
+    function editorSnapshot() {
+      ensureEditorLayers();
+      return {
+        w: state.editor.w,
+        h: state.editor.h,
+        activeLayerId: state.editor.activeLayerId,
+        layers: cloneLayers(state.editor.layers)
+      };
+    }
+
+    function restoreEditorSnapshot(snap) {
+      state.editor.w = snap.w;
+      state.editor.h = snap.h;
+      state.editor.layers = cloneLayers(snap.layers);
+      state.editor.activeLayerId = snap.activeLayerId;
+      ensureEditorLayers();
+      syncEditorInputs();
+      renderLayerList();
+    }
+
+    function resizeCanvases() {
+      const er = $("editorWrap").getBoundingClientRect();
+      editorCanvas.width = Math.max(1, Math.floor(er.width));
+      editorCanvas.height = Math.max(1, Math.floor(er.height));
+      const cr = $("composerWrap").getBoundingClientRect();
+      composerCanvas.width = Math.max(1, Math.floor(cr.width));
+      composerCanvas.height = Math.max(1, Math.floor(cr.height));
+      drawAll();
+    }
+
+    function initEditorPixels() {
+      ensureEditorLayers();
+    }
+
+    function pushUndo() {
+      state.editor.undo.push(editorSnapshot());
+      if (state.editor.undo.length > 80) state.editor.undo.shift();
+      state.editor.redo.length = 0;
+    }
+
+    function undo() {
+      if (!state.editor.undo.length) return;
+      state.editor.redo.push(editorSnapshot());
+      const snap = state.editor.undo.pop();
+      restoreEditorSnapshot(snap);
+      drawEditor();
+      persist();
+    }
+
+    function redo() {
+      if (!state.editor.redo.length) return;
+      state.editor.undo.push(editorSnapshot());
+      const snap = state.editor.redo.pop();
+      restoreEditorSnapshot(snap);
+      drawEditor();
+      persist();
+    }
+
+    function canvasPoint(event, canvas) {
+      const rect = canvas.getBoundingClientRect();
+      return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    }
+
+    function editorCellAt(event) {
+      const p = canvasPoint(event, editorCanvas);
+      return {
+        x: Math.floor((p.x - state.editor.panX) / state.editor.zoom),
+        y: Math.floor((p.y - state.editor.panY) / state.editor.zoom),
+        screenX: p.x,
+        screenY: p.y
+      };
+    }
+
+    function inEditor(x, y) {
+      return x >= 0 && y >= 0 && x < state.editor.w && y < state.editor.h;
+    }
+
+    function pixelIndex(x, y) {
+      return y * state.editor.w + x;
+    }
+
+    function setPixel(x, y, color) {
+      if (!inEditor(x, y)) return;
+      if (!activeLayerEditable()) return;
+      activePixels()[pixelIndex(x, y)] = color;
+    }
+
+    function drawPixelTool(x, y, color) {
+      setPixel(x, y, color);
+      if (state.editor.mirrorX) setPixel(state.editor.w - 1 - x, y, color);
+      if (state.editor.mirrorY) setPixel(x, state.editor.h - 1 - y, color);
+      if (state.editor.mirrorX && state.editor.mirrorY) setPixel(state.editor.w - 1 - x, state.editor.h - 1 - y, color);
+    }
+
+    function floodFill(x, y, replacement) {
+      if (!inEditor(x, y)) return;
+      if (!activeLayerEditable()) return;
+      const pixels = activePixels();
+      const target = pixels[pixelIndex(x, y)];
+      if (target === replacement) return;
+      const stack = [[x, y]];
+      while (stack.length) {
+        const [cx, cy] = stack.pop();
+        if (!inEditor(cx, cy)) continue;
+        const idx = pixelIndex(cx, cy);
+        if (pixels[idx] !== target) continue;
+        pixels[idx] = replacement;
+        stack.push([cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]);
+      }
+    }
+
+    function drawBrush(x, y, color) {
+      const s = state.brush.size;
+      const isCircle = state.brush.shape === "circle";
+      if (s <= 1) {
+        drawPixelTool(x, y, color);
+        return;
+      }
+      const offset = Math.floor((s - 1) / 2);
+      for (let yy = 0; yy < s; yy++) {
+        for (let xx = 0; xx < s; xx++) {
+          const px = x + xx - offset;
+          const py = y + yy - offset;
+          if (isCircle && !insideEllipse(xx, yy, s, s)) continue;
+          drawPixelTool(px, py, color);
+        }
+      }
+    }
+
+    function beginEditorAction(event) {
+      initEditorPixels();
+      if (event.button === 1 || event.button === 2 || event.shiftKey || spaceDown) {
+        panning = true;
+        panStart = { x: event.clientX, y: event.clientY, panX: state.editor.panX, panY: state.editor.panY };
+        return;
+      }
+      const c = editorCellAt(event);
+      if (!inEditor(c.x, c.y) && !["move", "rectSelect", "ellipseSelect"].includes(state.tool)) return;
+      const modifiesLayer = ["pencil", "eraser", "fill", "rectangle", "ellipse", "move"].includes(state.tool);
+      const blockReason = modifiesLayer ? activeLayerEditBlockReason() : "";
+      if (blockReason) {
+        status(blockReason);
+        return;
+      }
+      drawing = true;
+      dragStart = c;
+      if (["pencil", "eraser", "fill"].includes(state.tool) || (state.tool === "move" && !state.editor.floating)) pushUndo();
+      if (state.tool === "pencil") drawBrush(c.x, c.y, state.color);
+      if (state.tool === "eraser") drawBrush(c.x, c.y, "#00000000");
+      if (state.tool === "fill") floodFill(c.x, c.y, state.color);
+      if (state.tool === "eyedropper" && inEditor(c.x, c.y)) {
+        const picked = flattenLayers(state.editor.layers, state.editor.w, state.editor.h)[pixelIndex(c.x, c.y)];
+        if (picked !== "#00000000") setColor(picked);
+        drawing = false;
+      }
+      if (state.tool === "rectSelect" || state.tool === "ellipseSelect") {
+        state.editor.selection = selectionFromDrag(c, c, state.tool === "ellipseSelect");
+      }
+      if (state.tool === "rectangle" || state.tool === "ellipse") {
+        state.preview = {
+          type: state.tool,
+          x: c.x, y: c.y, w: 1, h: 1,
+          ...state.shape,
+          color: state.color
+        };
+      }
+      if (state.tool === "move") beginMove(c.x, c.y);
+      drawEditor();
+    }
+
+    function moveEditorAction(event) {
+      if (panning && panStart) {
+        state.editor.panX = panStart.panX + event.clientX - panStart.x;
+        state.editor.panY = panStart.panY + event.clientY - panStart.y;
+        drawEditor();
+        return;
+      }
+      if (!drawing) return;
+      const c = editorCellAt(event);
+      if (state.tool === "pencil") drawBrush(c.x, c.y, state.color);
+      if (state.tool === "eraser") drawBrush(c.x, c.y, "#00000000");
+      if (state.tool === "rectSelect" || state.tool === "ellipseSelect") {
+        state.editor.selection = selectionFromDrag(dragStart, c, state.tool === "ellipseSelect");
+      }
+      if (state.tool === "rectangle" || state.tool === "ellipse") {
+        const sel = selectionFromDrag(dragStart, c, state.tool === "ellipse");
+        state.preview = {
+          type: state.tool,
+          ...sel,
+          ...state.shape,
+          color: state.color
+        };
+      }
+      if (state.tool === "move") updateMove(c.x, c.y);
+      drawEditor();
+    }
+
+    function endEditorAction() {
+      if (drawing && ["rectSelect", "ellipseSelect"].includes(state.tool)) {
+        status("Selection ready. Switch to Move to reposition pixels.");
+      }
+      if (drawing && state.preview) {
+        pushUndo();
+        commitShape(state.preview);
+        state.preview = null;
+      }
+      if (drawing || panning) persist();
+      drawing = false;
+      panning = false;
+      panStart = null;
+      dragStart = null;
+    }
+
+    function commitShape(shape) {
+      const { x, y, w, h, type, fill, stroke, strokeSize, strokeColor, color } = shape;
+      const isEllipse = type === "ellipse";
+      const s = Math.max(1, Math.round(strokeSize));
+
+      for (let yy = 0; yy < h; yy++) {
+        for (let xx = 0; xx < w; xx++) {
+          const px = x + xx;
+          const py = y + yy;
+          if (!inEditor(px, py)) continue;
+
+          const inside = isEllipse ? insideEllipse(xx, yy, w, h) : true;
+          if (!inside) continue;
+
+          // Check if it's part of the stroke
+          let isStroke = false;
+          if (stroke) {
+            if (isEllipse) {
+              const border = !insideEllipse(xx, yy, w - s * 2, h - s * 2);
+              if (border) isStroke = true;
+            } else {
+              if (xx < s || xx >= w - s || yy < s || yy >= h - s) isStroke = true;
+            }
+          }
+
+          if (isStroke) {
+            setPixel(px, py, normalizeColor(strokeColor));
+          } else if (fill) {
+            setPixel(px, py, color);
+          }
+        }
+      }
+      drawEditor();
+    }
+
+    function selectionFromDrag(a, b, ellipse = false) {
+      const x = Math.min(a.x, b.x);
+      const y = Math.min(a.y, b.y);
+      const w = Math.abs(a.x - b.x) + 1;
+      const h = Math.abs(a.y - b.y) + 1;
+      return { x, y, w, h, ellipse };
+    }
+
+    function beginMove(x, y) {
+      if (!activeLayerEditable()) {
+        status(activeLayerEditBlockReason());
+        return;
+      }
+      const floating = state.editor.floating;
+      if (floating) {
+        if (x >= floating.x && y >= floating.y && x < floating.x + floating.w && y < floating.y + floating.h) {
+          floating.startX = x;
+          floating.startY = y;
+          floating.originX = floating.x;
+          floating.originY = floating.y;
+          state.editor.selection = { x: floating.x, y: floating.y, w: floating.w, h: floating.h, ellipse: floating.ellipse };
+          return;
+        }
+        commitMove();
+      }
+      let sel = state.editor.selection;
+      if (!sel || x < sel.x || y < sel.y || x >= sel.x + sel.w || y >= sel.y + sel.h) {
+        sel = { x, y, w: 1, h: 1, ellipse: false };
+        state.editor.selection = sel;
+      }
+      const pixels = [];
+      const layerPixels = activePixels();
+      for (let yy = 0; yy < sel.h; yy++) {
+        for (let xx = 0; xx < sel.w; xx++) {
+          if (sel.ellipse && !insideEllipse(xx, yy, sel.w, sel.h)) continue;
+          const sx = sel.x + xx;
+          const sy = sel.y + yy;
+          if (inEditor(sx, sy)) {
+            pixels.push({ x: xx, y: yy, color: layerPixels[pixelIndex(sx, sy)] });
+            layerPixels[pixelIndex(sx, sy)] = "#00000000";
+          }
+        }
+      }
+      state.editor.floating = { startX: x, startY: y, originX: sel.x, originY: sel.y, x: sel.x, y: sel.y, w: sel.w, h: sel.h, ellipse: sel.ellipse, pixels };
+    }
+
+    function updateMove(x, y) {
+      const f = state.editor.floating;
+      if (!f) return;
+      f.x = (Number.isFinite(f.originX) ? f.originX : state.editor.selection.x) + (x - f.startX);
+      f.y = (Number.isFinite(f.originY) ? f.originY : state.editor.selection.y) + (y - f.startY);
+    }
+
+    function commitMove() {
+      const f = state.editor.floating;
+      if (!f) return;
+      const layerPixels = activePixels();
+      for (const p of f.pixels) {
+        const x = f.x + p.x;
+        const y = f.y + p.y;
+        if (inEditor(x, y) && p.color !== "#00000000") layerPixels[pixelIndex(x, y)] = p.color;
+      }
+      state.editor.selection = { x: f.x, y: f.y, w: f.w, h: f.h, ellipse: f.ellipse };
+      state.editor.floating = null;
+    }
+
+    function selectionPixels(sel) {
+      const pixels = [];
+      const layerPixels = activePixels();
+      for (let yy = 0; yy < sel.h; yy++) {
+        for (let xx = 0; xx < sel.w; xx++) {
+          if (sel.ellipse && !insideEllipse(xx, yy, sel.w, sel.h)) continue;
+          const sx = sel.x + xx;
+          const sy = sel.y + yy;
+          const color = inEditor(sx, sy) ? layerPixels[pixelIndex(sx, sy)] : "#00000000";
+          pixels.push({ x: xx, y: yy, color });
+        }
+      }
+      return pixels;
+    }
+
+    function copySelection() {
+      const f = state.editor.floating;
+      const sel = f || state.editor.selection;
+      if (!sel) {
+        status("No selection to copy");
+        return;
+      }
+      state.clipboard = {
+        w: sel.w,
+        h: sel.h,
+        ellipse: Boolean(sel.ellipse),
+        pixels: clonePixelEntries(f ? f.pixels : selectionPixels(sel))
+      };
+      status(`Copied ${sel.w}x${sel.h} selection`);
+    }
+
+    function pasteSelection() {
+      if (!state.clipboard) {
+        status("Clipboard is empty");
+        return;
+      }
+      if (!activeLayerEditable()) {
+        status(activeLayerEditBlockReason());
+        return;
+      }
+      commitMove();
+      pushUndo();
+      const x = state.editor.selection ? state.editor.selection.x : 0;
+      const y = state.editor.selection ? state.editor.selection.y : 0;
+      state.editor.selection = { x, y, w: state.clipboard.w, h: state.clipboard.h, ellipse: state.clipboard.ellipse };
+      state.editor.floating = {
+        startX: x,
+        startY: y,
+        originX: x,
+        originY: y,
+        x,
+        y,
+        w: state.clipboard.w,
+        h: state.clipboard.h,
+        ellipse: state.clipboard.ellipse,
+        pixels: clonePixelEntries(state.clipboard.pixels)
+      };
+      setTool("move");
+      drawEditor();
+      persist();
+      status("Pasted selection. Drag with Move to place it.");
+    }
+
+    function mirrorSelection(axis) {
+      const f = state.editor.floating;
+      const sel = f || state.editor.selection;
+      if (!sel) return false;
+      if (!activeLayerEditable()) {
+        status(activeLayerEditBlockReason());
+        return true;
+      }
+      if (!f) pushUndo();
+      const source = f ? clonePixelEntries(f.pixels) : selectionPixels(sel);
+      const mirrored = source.map((p) => ({
+        x: axis === "x" ? sel.w - 1 - p.x : p.x,
+        y: axis === "y" ? sel.h - 1 - p.y : p.y,
+        color: p.color
+      }));
+      if (f) {
+        f.pixels = mirrored;
+      } else {
+        const layerPixels = activePixels();
+        for (const p of source) {
+          const x = sel.x + p.x;
+          const y = sel.y + p.y;
+          if (inEditor(x, y)) layerPixels[pixelIndex(x, y)] = "#00000000";
+        }
+        for (const p of mirrored) {
+          const x = sel.x + p.x;
+          const y = sel.y + p.y;
+          if (inEditor(x, y)) layerPixels[pixelIndex(x, y)] = p.color;
+        }
+      }
+      drawEditor();
+      persist();
+      status(axis === "x" ? "Selection flipped horizontally" : "Selection flipped vertically");
+      return true;
+    }
+
+    function insideEllipse(x, y, w, h) {
+      const rx = w / 2;
+      const ry = h / 2;
+      const cx = x + 0.5 - rx;
+      const cy = y + 0.5 - ry;
+      return (cx * cx) / (rx * rx || 1) + (cy * cy) / (ry * ry || 1) <= 1;
+    }
+
+    function drawEditor() {
+      const e = state.editor;
+      editorCtx.clearRect(0, 0, editorCanvas.width, editorCanvas.height);
+      editorCtx.save();
+      editorCtx.translate(e.panX, e.panY);
+      if (e.onion) drawOnionSkin();
+      drawEditorLayers();
+      if (e.floating) drawFloating();
+      if (state.preview) drawShapePreview();
+      drawMirrorLines();
+      drawTraceOverlay(editorCtx, e.zoom);
+      if (e.showGrid && e.zoom >= 4) drawGrid(editorCtx, e.w, e.h, e.zoom, e.zoom);
+      if (e.selection) drawSelection();
+      editorCtx.restore();
+    }
+
+    function drawEditorLayers() {
+      const e = state.editor;
+      ensureEditorLayers();
+      const activeIndex = e.layers.findIndex((layer) => layer.id === e.activeLayerId);
+      const hasVisibleLayersAbove = activeIndex >= 0 && e.layers.some((layer, index) => (
+        index > activeIndex &&
+        layer.visible !== false &&
+        Number(layer.opacity ?? 1) > 0
+      ));
+      const pixels = hasVisibleLayersAbove
+        ? flattenLayers(e.layers, e.w, e.h, {
+          opacityScaleForLayer: (_layer, index) => index > activeIndex ? 0.28 : 1
+        })
+        : flattenLayers(e.layers, e.w, e.h);
+      drawPixels(editorCtx, pixels, e.w, e.h, e.zoom, e.zoom, 1);
+    }
+
+    function drawMirrorLines() {
+      const e = state.editor;
+      if (!e.mirrorX && !e.mirrorY) return;
+      const z = e.zoom;
+      editorCtx.save();
+      editorCtx.lineWidth = Math.max(1, z / 8);
+      editorCtx.setLineDash([Math.max(2, z / 2), Math.max(2, z / 2)]);
+      
+      if (e.mirrorX) {
+        editorCtx.strokeStyle = "rgba(255, 71, 126, 0.8)"; 
+        const x = (e.w / 2) * z;
+        editorCtx.beginPath();
+        editorCtx.moveTo(x, 0);
+        editorCtx.lineTo(x, e.h * z);
+        editorCtx.stroke();
+      }
+      
+      if (e.mirrorY) {
+        editorCtx.strokeStyle = "rgba(69, 245, 223, 0.8)"; 
+        const y = (e.h / 2) * z;
+        editorCtx.beginPath();
+        editorCtx.moveTo(0, y);
+        editorCtx.lineTo(e.w * z, y);
+        editorCtx.stroke();
+      }
+      
+      editorCtx.restore();
+    }
+
+    function drawTraceOverlay(ctx, zoom, alphaOverride = null) {
+      const overlay = state.editor.overlay;
+      if (!overlay?.visible || !overlay.image) return;
+      const source = pixelizedOverlayCanvas();
+      if (!source) return;
+      const w = source.width * overlay.scale * zoom;
+      const h = source.height * overlay.scale * zoom;
+      ctx.save();
+      ctx.globalAlpha = alphaOverride ?? overlay.opacity;
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate((overlay.x + source.width * overlay.scale / 2) * zoom, (overlay.y + source.height * overlay.scale / 2) * zoom);
+      ctx.rotate((overlay.rotation * Math.PI) / 180);
+      ctx.drawImage(source, -w / 2, -h / 2, w, h);
+      ctx.restore();
+    }
+
+    function pixelizedOverlayCanvas() {
+      const overlay = state.editor.overlay;
+      if (!overlay?.image) return null;
+      const pixelize = Math.max(1, Math.round(Number(overlay.pixelize) || 1));
+      const key = `${overlay.dataUrl.length}:${overlay.image.naturalWidth || overlay.image.width}:${overlay.image.naturalHeight || overlay.image.height}:${pixelize}`;
+      if (overlayPixelCache.key === key && overlayPixelCache.canvas) return overlayPixelCache.canvas;
+      const image = overlay.image;
+      const w = image.naturalWidth || image.width;
+      const h = image.naturalHeight || image.height;
+      const out = document.createElement("canvas");
+      out.width = w;
+      out.height = h;
+      const outCtx = out.getContext("2d");
+      outCtx.imageSmoothingEnabled = false;
+      if (pixelize <= 1) {
+        outCtx.drawImage(image, 0, 0);
+      } else {
+        const low = document.createElement("canvas");
+        low.width = Math.max(1, Math.ceil(w / pixelize));
+        low.height = Math.max(1, Math.ceil(h / pixelize));
+        const lowCtx = low.getContext("2d");
+        lowCtx.imageSmoothingEnabled = true;
+        lowCtx.drawImage(image, 0, 0, low.width, low.height);
+        outCtx.drawImage(low, 0, 0, out.width, out.height);
+      }
+      overlayPixelCache.key = key;
+      overlayPixelCache.canvas = out;
+      return out;
+    }
+
+    function drawShapePreview() {
+      const p = state.preview;
+      if (!p) return;
+      const { x, y, w, h, type, fill, stroke, strokeSize, strokeColor, color } = p;
+      const z = state.editor.zoom;
+      const isEllipse = type === "ellipse";
+      const s = Math.max(1, Math.round(strokeSize));
+
+      editorCtx.save();
+      for (let yy = 0; yy < h; yy++) {
+        for (let xx = 0; xx < w; xx++) {
+          const inside = isEllipse ? insideEllipse(xx, yy, w, h) : true;
+          if (!inside) continue;
+
+          let isStroke = false;
+          if (stroke) {
+            if (isEllipse) {
+              const border = !insideEllipse(xx, yy, w - s * 2, h - s * 2);
+              if (border) isStroke = true;
+            } else {
+              if (xx < s || xx >= w - s || yy < s || yy >= h - s) isStroke = true;
+            }
+          }
+
+          if (isStroke) {
+            editorCtx.fillStyle = normalizeColor(strokeColor);
+            editorCtx.fillRect((x + xx) * z, (y + yy) * z, z, z);
+          } else if (fill) {
+            editorCtx.fillStyle = color;
+            editorCtx.fillRect((x + xx) * z, (y + yy) * z, z, z);
+          }
+        }
+      }
+      editorCtx.restore();
+    }
+
+    function drawPixels(ctx, pixels, w, h, sx, sy, alpha = 1, offsetX = 0, offsetY = 0) {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const color = pixels[y * w + x];
+          if (!color || color === "#00000000") continue;
+          ctx.fillStyle = color;
+          ctx.fillRect(offsetX + x * sx, offsetY + y * sy, sx, sy);
+        }
+      }
+      ctx.restore();
+    }
+
+    function drawOnionSkin() {
+      const idx = state.sprites.findIndex((s) => s.id === state.activeSpriteId);
+      const prev = state.sprites[idx - 1];
+      if (!prev) return;
+      drawPixels(editorCtx, prev.pixels, prev.w, prev.h, state.editor.zoom, state.editor.zoom, 0.28);
+    }
+
+    function drawFloating() {
+      const f = state.editor.floating;
+      for (const p of f.pixels) {
+        if (p.color === "#00000000") continue;
+        editorCtx.fillStyle = p.color;
+        editorCtx.fillRect((f.x + p.x) * state.editor.zoom, (f.y + p.y) * state.editor.zoom, state.editor.zoom, state.editor.zoom);
+      }
+    }
+
+    function drawGrid(ctx, w, h, sx, sy) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(255,255,255,0.16)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let x = 0; x <= w; x++) {
+        ctx.moveTo(x * sx + 0.5, 0);
+        ctx.lineTo(x * sx + 0.5, h * sy);
+      }
+      for (let y = 0; y <= h; y++) {
+        ctx.moveTo(0, y * sy + 0.5);
+        ctx.lineTo(w * sx, y * sy + 0.5);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawSelection() {
+      const s = state.editor.selection;
+      editorCtx.save();
+      editorCtx.strokeStyle = "#ffc857";
+      editorCtx.setLineDash([6, 4]);
+      editorCtx.lineWidth = 2;
+      const x = s.x * state.editor.zoom;
+      const y = s.y * state.editor.zoom;
+      const w = s.w * state.editor.zoom;
+      const h = s.h * state.editor.zoom;
+      if (s.ellipse) {
+        editorCtx.beginPath();
+        editorCtx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+        editorCtx.stroke();
+      } else {
+        editorCtx.strokeRect(x, y, w, h);
+      }
+      editorCtx.restore();
+    }
+
+    function fitOverlayToSprite() {
+      const overlay = state.editor.overlay;
+      if (!overlay?.image) return;
+      const w = overlay.image.naturalWidth || overlay.image.width;
+      const h = overlay.image.naturalHeight || overlay.image.height;
+      overlay.scale = Math.min(state.editor.w / w, state.editor.h / h);
+      overlay.x = (state.editor.w - w * overlay.scale) / 2;
+      overlay.y = (state.editor.h - h * overlay.scale) / 2;
+      overlay.rotation = 0;
+      syncOverlayInputs();
+      drawEditor();
+      persist();
+    }
+
+    async function importTraceOverlay(file) {
+      if (!file) return;
+      const dataUrl = await fileToDataUrl(file);
+      const image = await dataUrlToImage(dataUrl);
+      state.editor.overlay = {
+        dataUrl,
+        image,
+        visible: true,
+        opacity: 0.5,
+        x: 0,
+        y: 0,
+        scale: 1,
+        rotation: 0,
+        pixelize: Math.max(1, Number(state.editor.overlay?.pixelize) || 1)
+      };
+      overlayPixelCache.key = "";
+      fitOverlayToSprite();
+      status("Trace overlay loaded");
+    }
+
+    function clearTraceOverlay() {
+      state.editor.overlay.dataUrl = "";
+      state.editor.overlay.image = null;
+      overlayPixelCache.key = "";
+      syncOverlayInputs();
+      drawEditor();
+      persist();
+      status("Trace overlay cleared");
+    }
+
+    function bakeOverlayToSprite() {
+      const overlay = state.editor.overlay;
+      if (!overlay?.image) return;
+      if (!activeLayerEditable()) {
+        status(activeLayerEditBlockReason());
+        return;
+      }
+      pushUndo();
+      const bake = document.createElement("canvas");
+      bake.width = state.editor.w;
+      bake.height = state.editor.h;
+      const bakeCtx = bake.getContext("2d");
+      bakeCtx.imageSmoothingEnabled = false;
+      const source = pixelizedOverlayCanvas();
+      const w = source.width * overlay.scale;
+      const h = source.height * overlay.scale;
+      bakeCtx.save();
+      bakeCtx.translate(overlay.x + source.width * overlay.scale / 2, overlay.y + source.height * overlay.scale / 2);
+      bakeCtx.rotate((overlay.rotation * Math.PI) / 180);
+      bakeCtx.drawImage(source, -w / 2, -h / 2, w, h);
+      bakeCtx.restore();
+      const data = bakeCtx.getImageData(0, 0, bake.width, bake.height).data;
+      const layerPixels = activePixels();
+      for (let i = 0; i < layerPixels.length; i++) {
+        const a = data[i * 4 + 3];
+        if (a === 0) continue;
+        layerPixels[i] = `#${hex(data[i * 4])}${hex(data[i * 4 + 1])}${hex(data[i * 4 + 2])}${hex(a)}`;
+      }
+      drawEditor();
+      persist();
+      status("Overlay baked into sprite pixels");
+    }
+
+    function makeSpriteCanvas(sprite, scale = 1) {
+      const c = document.createElement("canvas");
+      c.width = sprite.w * scale;
+      c.height = sprite.h * scale;
+      writeSpritePixelsToCanvas(c, sprite, 0, 0, scale);
+      return c;
+    }
+
+    function parsePixelColor(color) {
+      if (!color || color === "#00000000") return null;
+      const value = color.startsWith("#") ? color.slice(1) : color;
+      if (value.length !== 6 && value.length !== 8) return null;
+      const rgba = [
+        parseInt(value.slice(0, 2), 16),
+        parseInt(value.slice(2, 4), 16),
+        parseInt(value.slice(4, 6), 16),
+        value.length === 8 ? parseInt(value.slice(6, 8), 16) : 255
+      ];
+      return rgba.every(Number.isFinite) && rgba[3] > 0 ? rgba : null;
+    }
+
+    function writeSpritePixelsToCanvas(canvas, sprite, dstX = 0, dstY = 0, scale = 1) {
+      const cx = canvas.getContext("2d");
+      const image = cx.getImageData(0, 0, canvas.width, canvas.height);
+      writeSpritePixelsToImageData(image.data, image.width, image.height, sprite, dstX, dstY, scale);
+      cx.putImageData(image, 0, 0);
+    }
+
+    function spriteToNearestCanvas(sprite, w, h) {
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.floor(w));
+      c.height = Math.max(1, Math.floor(h));
+      const cx = c.getContext("2d");
+      const image = cx.createImageData(c.width, c.height);
+      for (let y = 0; y < c.height; y++) {
+        const sy = Math.min(sprite.h - 1, Math.floor((y / c.height) * sprite.h));
+        for (let x = 0; x < c.width; x++) {
+          const sx = Math.min(sprite.w - 1, Math.floor((x / c.width) * sprite.w));
+          const rgba = parsePixelColor(sprite.pixels[sy * sprite.w + sx]);
+          if (!rgba) continue;
+          const i = (y * c.width + x) * 4;
+          image.data[i] = rgba[0];
+          image.data[i + 1] = rgba[1];
+          image.data[i + 2] = rgba[2];
+          image.data[i + 3] = rgba[3];
+        }
+      }
+      cx.putImageData(image, 0, 0);
+      return c;
+    }
+
+    function writeSpritePixelsToImageData(data, canvasW, canvasH, sprite, dstX = 0, dstY = 0, scale = 1) {
+      scale = Math.max(1, Math.floor(scale));
+      for (let sy = 0; sy < sprite.h; sy++) {
+        for (let sx = 0; sx < sprite.w; sx++) {
+          const rgba = parsePixelColor(sprite.pixels[sy * sprite.w + sx]);
+          if (!rgba) continue;
+          for (let yy = 0; yy < scale; yy++) {
+            const py = dstY + sy * scale + yy;
+            if (py < 0 || py >= canvasH) continue;
+            for (let xx = 0; xx < scale; xx++) {
+              const px = dstX + sx * scale + xx;
+              if (px < 0 || px >= canvasW) continue;
+              const i = (py * canvasW + px) * 4;
+              data[i] = rgba[0];
+              data[i + 1] = rgba[1];
+              data[i + 2] = rgba[2];
+              data[i + 3] = rgba[3];
+            }
+          }
+        }
+      }
+    }
+
+    function renderLibrary() {
+      for (const id of ["spriteLibrary", "composerLibrary"]) {
+        const root = $(id);
+        root.innerHTML = "";
+        for (const sprite of state.sprites) {
+          const card = document.createElement("div");
+          card.className = "sprite-card" + (sprite.id === state.activeSpriteId ? " active" : "");
+          card.draggable = true;
+          card.dataset.spriteId = sprite.id;
+          card.innerHTML = `<div class="sprite-thumb"></div><div class="sprite-name"></div>`;
+          card.querySelector(".sprite-name").textContent = sprite.name;
+          card.querySelector(".sprite-thumb").appendChild(makeSpriteCanvas(sprite, Math.max(1, Math.floor(64 / Math.max(sprite.w, sprite.h)))));
+          card.addEventListener("click", () => loadSprite(sprite.id));
+          card.addEventListener("dragstart", (ev) => ev.dataTransfer.setData("application/x-sprite-id", sprite.id));
+          root.appendChild(card);
+        }
+      }
+    }
+
+    function saveSprite() {
+      commitMove();
+      ensureEditorLayers();
+      const name = $("spriteName").value.trim() || `sprite_${state.sprites.length}`;
+      const flattened = flattenLayers(state.editor.layers, state.editor.w, state.editor.h);
+      const existing = state.sprites.find((s) => s.id === state.activeSpriteId);
+      if (existing) {
+        existing.name = name;
+        existing.w = state.editor.w;
+        existing.h = state.editor.h;
+        existing.pixels = flattened;
+        existing.layers = cloneLayers(state.editor.layers);
+        existing.activeLayerId = state.editor.activeLayerId;
+      } else {
+        const sprite = { id: crypto.randomUUID(), name, w: state.editor.w, h: state.editor.h, pixels: flattened, layers: cloneLayers(state.editor.layers), activeLayerId: state.editor.activeLayerId };
+        state.sprites.push(sprite);
+        state.activeSpriteId = sprite.id;
+      }
+      renderLibrary();
+      persist();
+      status("Sprite saved to library");
+    }
+
+    function loadSprite(id) {
+      const sprite = state.sprites.find((s) => s.id === id);
+      if (!sprite) return;
+      commitMove();
+      state.activeSpriteId = sprite.id;
+      state.editor.name = sprite.name;
+      state.editor.w = sprite.w;
+      state.editor.h = sprite.h;
+      state.editor.layers = sprite.layers?.length ? cloneLayers(sprite.layers) : [makeLayer("Layer 1", sprite.w, sprite.h, sprite.pixels)];
+      state.editor.activeLayerId = sprite.activeLayerId || state.editor.layers[state.editor.layers.length - 1].id;
+      ensureEditorLayers();
+      state.editor.selection = null;
+      state.editor.undo.length = 0;
+      state.editor.redo.length = 0;
+      syncEditorInputs();
+      renderLayerList();
+      renderLibrary();
+      drawEditor();
+    }
+
+    function newSprite() {
+      commitMove();
+      const w = clampInt($("spriteW").value, 1, 256);
+      const h = clampInt($("spriteH").value, 1, 256);
+      state.editor.w = w;
+      state.editor.h = h;
+      state.editor.name = $("spriteName").value.trim() || `sprite_${state.sprites.length}`;
+      const freshPixels = makePixels(w, h);
+      state.editor.layers = [makeLayer("Layer 1", w, h, freshPixels)];
+      state.editor.activeLayerId = state.editor.layers[0].id;
+      state.editor.selection = null;
+      state.editor.floating = null;
+      state.editor.undo.length = 0;
+      state.editor.redo.length = 0;
+      state.activeSpriteId = null;
+      renderLayerList();
+      drawEditor();
+      persist();
+    }
+
+    function clampInt(value, min, max) {
+      return Math.max(min, Math.min(max, parseInt(value, 10) || min));
+    }
+
+    function setColor(color) {
+      state.color = normalizeColor(color);
+      $("colorPicker").value = state.color.slice(0, 7);
+      renderPalette();
+    }
+
+    function setTool(tool) {
+      if (state.tool === "move" && tool !== "move") commitMove();
+      state.tool = tool;
+      document.querySelectorAll("#toolGrid button").forEach((b) => b.classList.toggle("active", b.dataset.tool === tool));
+    }
+
+    function normalizeColor(color) {
+      if (color.startsWith("#") && color.length === 9) return color;
+      if (color.startsWith("#") && color.length === 7) return color.toLowerCase();
+      return "#000000";
+    }
+
+    function renderPalette() {
+      $("palette").innerHTML = "";
+      for (const color of state.palette) {
+        const swatch = document.createElement("div");
+        swatch.className = "swatch" + (color === state.color ? " active" : "");
+        swatch.style.background = color;
+        swatch.title = color;
+        swatch.addEventListener("click", () => setColor(color));
+        $("palette").appendChild(swatch);
+      }
+      $("savedPalettes").innerHTML = "";
+      state.palettes.forEach((palette, index) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = `Palette ${index + 1}`;
+        btn.addEventListener("click", () => {
+          state.palette = palette.slice();
+          renderPalette();
+          persist();
+        });
+        $("savedPalettes").appendChild(btn);
+      });
+    }
+
+    function applySheetSettings() {
+      state.sheet.cols = clampInt($("sheetCols").value, 1, 64);
+      state.sheet.rows = clampInt($("sheetRows").value, 1, 64);
+      state.sheet.cellW = clampInt($("cellW").value, 1, 256);
+      state.sheet.cellH = clampInt($("cellH").value, 1, 256);
+      ensureSheetCells();
+      drawComposer();
+      persist();
+    }
+
+    function ensureSheetCells() {
+      const total = state.sheet.cols * state.sheet.rows;
+      while (state.sheet.cells.length < total) state.sheet.cells.push({ spriteId: null, tag: "" });
+      state.sheet.cells.length = total;
+    }
+
+    function composerCellAt(event) {
+      const p = canvasPoint(event, composerCanvas);
+      const x = Math.floor((p.x - state.sheet.panX) / (state.sheet.cellW * state.sheet.zoom));
+      const y = Math.floor((p.y - state.sheet.panY) / (state.sheet.cellH * state.sheet.zoom));
+      if (x < 0 || y < 0 || x >= state.sheet.cols || y >= state.sheet.rows) return -1;
+      return y * state.sheet.cols + x;
+    }
+
+    function drawComposer() {
+      const s = state.sheet;
+      composerCtx.clearRect(0, 0, composerCanvas.width, composerCanvas.height);
+      composerCtx.save();
+      composerCtx.translate(s.panX, s.panY);
+      const cw = s.cellW * s.zoom;
+      const ch = s.cellH * s.zoom;
+      for (let i = 0; i < s.cells.length; i++) {
+        const x = (i % s.cols) * cw;
+        const y = Math.floor(i / s.cols) * ch;
+        composerCtx.fillStyle = i === s.selected ? "rgba(69,245,223,0.08)" : "rgba(255,255,255,0.025)";
+        composerCtx.fillRect(x, y, cw, ch);
+        const sprite = state.sprites.find((sp) => sp.id === s.cells[i].spriteId);
+        if (sprite) drawSpriteIntoCell(composerCtx, sprite, x, y, cw, ch);
+        if (s.showLabels && s.cells[i].tag) {
+          composerCtx.fillStyle = "rgba(0,0,0,0.68)";
+          composerCtx.fillRect(x, y + ch - 16, cw, 16);
+          composerCtx.fillStyle = "#ffc857";
+          composerCtx.font = "11px Consolas, monospace";
+          composerCtx.fillText(s.cells[i].tag, x + 3, y + ch - 5);
+        }
+      }
+      if (s.showGrid) {
+        composerCtx.strokeStyle = "rgba(255,255,255,0.2)";
+        composerCtx.lineWidth = 1;
+        composerCtx.beginPath();
+        for (let x = 0; x <= s.cols; x++) {
+          composerCtx.moveTo(x * cw + 0.5, 0);
+          composerCtx.lineTo(x * cw + 0.5, s.rows * ch);
+        }
+        for (let y = 0; y <= s.rows; y++) {
+          composerCtx.moveTo(0, y * ch + 0.5);
+          composerCtx.lineTo(s.cols * cw, y * ch + 0.5);
+        }
+        composerCtx.stroke();
+      }
+      if (s.selected !== null) {
+        const x = (s.selected % s.cols) * cw;
+        const y = Math.floor(s.selected / s.cols) * ch;
+        composerCtx.strokeStyle = "#45f5df";
+        composerCtx.lineWidth = 2;
+        composerCtx.strokeRect(x + 1, y + 1, cw - 2, ch - 2);
+      }
+      composerCtx.restore();
+    }
+
+    function drawSpriteIntoCell(ctx, sprite, x, y, w, h) {
+      const temp = spriteToNearestCanvas(sprite, w, h);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, y, w, h);
+      ctx.clip();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(temp, x, y);
+      ctx.restore();
+    }
+
+    function selectCell(index) {
+      if (index === null || index < 0) {
+        state.sheet.selected = null;
+        $("selectedCellInfo").textContent = "No cell selected.";
+        $("cellTagInput").value = "";
+        renderCellList();
+        drawComposer();
+        return;
+      }
+      state.sheet.selected = index;
+      const cell = state.sheet.cells[index];
+      $("selectedCellInfo").textContent = index < 0 || !cell ? "No cell selected." : `Cell ${index} (${index % state.sheet.cols}, ${Math.floor(index / state.sheet.cols)})`;
+      $("cellTagInput").value = cell?.tag || "";
+      renderCellList();
+      drawComposer();
+    }
+
+    function renderCellList() {
+      const root = $("cellList");
+      root.innerHTML = "";
+      state.sheet.cells.forEach((cell, i) => {
+        if (!cell.spriteId && !cell.tag) return;
+        const sprite = state.sprites.find((sp) => sp.id === cell.spriteId);
+        const item = document.createElement("div");
+        item.className = "cell-item" + (i === state.sheet.selected ? " active" : "");
+        item.innerHTML = `<div class="cell-preview"></div><div class="cell-meta"><input value="${escapeHtml(cell.tag || "")}" data-index="${i}"><span class="hint">${i % state.sheet.cols}, ${Math.floor(i / state.sheet.cols)} ${sprite ? sprite.name : "empty"}</span></div>`;
+        if (sprite) item.querySelector(".cell-preview").appendChild(makeSpriteCanvas(sprite, Math.max(1, Math.floor(48 / Math.max(sprite.w, sprite.h)))));
+        item.addEventListener("click", () => selectCell(i));
+        item.querySelector("input").addEventListener("change", (ev) => {
+          state.sheet.cells[i].tag = ev.target.value;
+          if (i === state.sheet.selected) $("cellTagInput").value = ev.target.value;
+          persist();
+          drawComposer();
+        });
+        root.appendChild(item);
+      });
+    }
+
+    function escapeHtml(text) {
+      return String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function setCellSprite(index, spriteId) {
+      if (index < 0) return;
+      state.sheet.cells[index].spriteId = spriteId;
+      if (!state.sheet.cells[index].tag) {
+        const sprite = state.sprites.find((s) => s.id === spriteId);
+        state.sheet.cells[index].tag = sprite?.name || `cell_${index}`;
+      }
+      selectCell(index);
+      persist();
+    }
+
+    function exportSheetCanvas() {
+      const c = document.createElement("canvas");
+      c.width = state.sheet.cols * state.sheet.cellW;
+      c.height = state.sheet.rows * state.sheet.cellH;
+      const cx = c.getContext("2d");
+      const image = cx.createImageData(c.width, c.height);
+      state.sheet.cells.forEach((cell, i) => {
+        const sprite = state.sprites.find((s) => s.id === cell.spriteId);
+        if (!sprite) return;
+        const cellX = (i % state.sheet.cols) * state.sheet.cellW;
+        const cellY = Math.floor(i / state.sheet.cols) * state.sheet.cellH;
+        const temp = spriteToNearestCanvas(sprite, state.sheet.cellW, state.sheet.cellH);
+        const tempData = temp.getContext("2d").getImageData(0, 0, temp.width, temp.height).data;
+        for (let y = 0; y < temp.height; y++) {
+          for (let x = 0; x < temp.width; x++) {
+            const src = (y * temp.width + x) * 4;
+            if (tempData[src + 3] === 0) continue;
+            const dst = ((cellY + y) * image.width + cellX + x) * 4;
+            image.data[dst] = tempData[src];
+            image.data[dst + 1] = tempData[src + 1];
+            image.data[dst + 2] = tempData[src + 2];
+            image.data[dst + 3] = tempData[src + 3];
+          }
+        }
+      });
+      cx.putImageData(image, 0, 0);
+      return c;
+    }
+
+    function metadata() {
+      const frames = {};
+      const cells = [];
+      state.sheet.cells.forEach((cell, i) => {
+        if (!cell.spriteId && !cell.tag) return;
+        const x = (i % state.sheet.cols) * state.sheet.cellW;
+        const y = Math.floor(i / state.sheet.cols) * state.sheet.cellH;
+        const tag = cell.tag || `cell_${i}`;
+        const entry = { tag, index: i, grid: { col: i % state.sheet.cols, row: Math.floor(i / state.sheet.cols) }, frame: { x, y, w: state.sheet.cellW, h: state.sheet.cellH }, spriteId: cell.spriteId };
+        frames[tag] = { frame: entry.frame, rotated: false, trimmed: false, spriteSourceSize: { x: 0, y: 0, w: state.sheet.cellW, h: state.sheet.cellH }, sourceSize: { w: state.sheet.cellW, h: state.sheet.cellH } };
+        cells.push(entry);
+      });
+      return {
+        meta: { app: "Spriteline", version: "1.0", image: "spritesheet.png", size: { w: state.sheet.cols * state.sheet.cellW, h: state.sheet.rows * state.sheet.cellH }, scale: "1" },
+        frames,
+        cells
+      };
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = $("downloadLink");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    }
+
+    function exportPng() {
+      exportSheetCanvas().toBlob((blob) => downloadBlob(blob, "spritesheet.png"));
+    }
+
+    function exportJson() {
+      downloadBlob(new Blob([JSON.stringify(metadata(), null, 2)], { type: "application/json" }), "spritesheet.json");
+    }
+
+    async function exportZip() {
+      const files = [];
+      for (const sprite of state.sprites) {
+        const blob = await new Promise((resolve) => makeSpriteCanvas(sprite, 1).toBlob(resolve));
+        files.push({ name: `${safeName(sprite.name)}.png`, bytes: new Uint8Array(await blob.arrayBuffer()) });
+      }
+      downloadBlob(new Blob([makeZip(files)], { type: "application/zip" }), "sprites.zip");
+    }
+
+    function safeName(name) {
+      return name.replace(/[^a-z0-9_-]+/gi, "_") || "sprite";
+    }
+
+    function makeZip(files) {
+      const encoder = new TextEncoder();
+      const chunks = [];
+      const central = [];
+      let offset = 0;
+      for (const file of files) {
+        const name = encoder.encode(file.name);
+        const crc = crc32(file.bytes);
+        const local = new Uint8Array(30 + name.length);
+        const dv = new DataView(local.buffer);
+        dv.setUint32(0, 0x04034b50, true);
+        dv.setUint16(4, 20, true);
+        dv.setUint16(8, 0, true);
+        dv.setUint32(14, crc, true);
+        dv.setUint32(18, file.bytes.length, true);
+        dv.setUint32(22, file.bytes.length, true);
+        dv.setUint16(26, name.length, true);
+        local.set(name, 30);
+        chunks.push(local, file.bytes);
+        const cen = new Uint8Array(46 + name.length);
+        const cdv = new DataView(cen.buffer);
+        cdv.setUint32(0, 0x02014b50, true);
+        cdv.setUint16(4, 20, true);
+        cdv.setUint16(6, 20, true);
+        cdv.setUint32(16, crc, true);
+        cdv.setUint32(20, file.bytes.length, true);
+        cdv.setUint32(24, file.bytes.length, true);
+        cdv.setUint16(28, name.length, true);
+        cdv.setUint32(42, offset, true);
+        cen.set(name, 46);
+        central.push(cen);
+        offset += local.length + file.bytes.length;
+      }
+      const centralOffset = offset;
+      let centralSize = 0;
+      for (const c of central) centralSize += c.length;
+      const end = new Uint8Array(22);
+      const edv = new DataView(end.buffer);
+      edv.setUint32(0, 0x06054b50, true);
+      edv.setUint16(8, files.length, true);
+      edv.setUint16(10, files.length, true);
+      edv.setUint32(12, centralSize, true);
+      edv.setUint32(16, centralOffset, true);
+      return concatUint8([...chunks, ...central, end]);
+    }
+
+    function concatUint8(parts) {
+      const size = parts.reduce((sum, p) => sum + p.length, 0);
+      const out = new Uint8Array(size);
+      let offset = 0;
+      for (const p of parts) {
+        out.set(p, offset);
+        offset += p.length;
+      }
+      return out;
+    }
+
+    const crcTable = (() => {
+      const table = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+        table[i] = c >>> 0;
+      }
+      return table;
+    })();
+    function crc32(bytes) {
+      let c = 0xffffffff;
+      for (const b of bytes) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8);
+      return (c ^ 0xffffffff) >>> 0;
+    }
+
+    function imageToPixels(image, name) {
+      const c = document.createElement("canvas");
+      c.width = image.naturalWidth || image.width;
+      c.height = image.naturalHeight || image.height;
+      const cx = c.getContext("2d");
+      cx.drawImage(image, 0, 0);
+      const data = cx.getImageData(0, 0, c.width, c.height).data;
+      const pixels = [];
+      for (let i = 0; i < data.length; i += 4) {
+        pixels.push(data[i + 3] === 0 ? "#00000000" : `#${hex(data[i])}${hex(data[i + 1])}${hex(data[i + 2])}${hex(data[i + 3])}`);
+      }
+      return { id: crypto.randomUUID(), name, w: c.width, h: c.height, pixels };
+    }
+
+    function hex(n) {
+      return n.toString(16).padStart(2, "0");
+    }
+
+    async function fileToImage(file) {
+      const url = URL.createObjectURL(file);
+      const image = new Image();
+      await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = reject;
+        image.src = url;
+      });
+      URL.revokeObjectURL(url);
+      return image;
+    }
+
+    function fileToDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function dataUrlToImage(dataUrl) {
+      return new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = reject;
+        image.src = dataUrl;
+      });
+    }
+
+    async function importSpritePng(file) {
+      if (!file) return;
+      const image = await fileToImage(file);
+      const sprite = imageToPixels(image, file.name.replace(/\.[^.]+$/, ""));
+      state.sprites.push(sprite);
+      renderLibrary();
+      loadSprite(sprite.id);
+      persist();
+      status("PNG imported as sprite");
+    }
+
+    async function importSheet() {
+      if (!pendingSheetImage || !pendingSheetJson) {
+        status("Choose both a spritesheet PNG and JSON");
+        return;
+      }
+      const image = await fileToImage(pendingSheetImage);
+      const json = JSON.parse(await pendingSheetJson.text());
+      const frames = json.frames || {};
+      const entries = Array.isArray(json.cells)
+        ? json.cells
+        : Object.entries(frames).map(([tag, value]) => ({ tag, frame: value.frame || value }));
+      const sprites = [];
+      const maxRight = Math.max(...entries.map((e) => (e.frame?.x || 0) + (e.frame?.w || 0)), state.sheet.cellW);
+      const maxBottom = Math.max(...entries.map((e) => (e.frame?.y || 0) + (e.frame?.h || 0)), state.sheet.cellH);
+      const src = document.createElement("canvas");
+      src.width = image.naturalWidth;
+      src.height = image.naturalHeight;
+      src.getContext("2d").drawImage(image, 0, 0);
+      state.sheet.cellW = entries[0]?.frame?.w || state.sheet.cellW;
+      state.sheet.cellH = entries[0]?.frame?.h || state.sheet.cellH;
+      state.sheet.cols = Math.max(1, Math.ceil(maxRight / state.sheet.cellW));
+      state.sheet.rows = Math.max(1, Math.ceil(maxBottom / state.sheet.cellH));
+      state.sheet.cells = makeEmptyCells();
+      for (const entry of entries) {
+        const f = entry.frame;
+        if (!f) continue;
+        const c = document.createElement("canvas");
+        c.width = f.w;
+        c.height = f.h;
+        c.getContext("2d").drawImage(src, f.x, f.y, f.w, f.h, 0, 0, f.w, f.h);
+        const sprite = imageToPixels(c, entry.tag || `sprite_${sprites.length}`);
+        state.sprites.push(sprite);
+        sprites.push(sprite);
+        const col = entry.grid?.col ?? Math.floor(f.x / state.sheet.cellW);
+        const row = entry.grid?.row ?? Math.floor(f.y / state.sheet.cellH);
+        const index = row * state.sheet.cols + col;
+        if (state.sheet.cells[index]) state.sheet.cells[index] = { spriteId: sprite.id, tag: entry.tag || `cell_${index}` };
+      }
+      syncSheetInputs();
+      renderLibrary();
+      renderCellList();
+      drawComposer();
+      persist();
+      status("Spritesheet reconstructed");
+    }
+
+    function makeEmptyCells() {
+      return Array.from({ length: state.sheet.cols * state.sheet.rows }, () => ({ spriteId: null, tag: "" }));
+    }
+
+    function serializeProjectState() {
+      ensureEditorLayers();
+      return {
+        version: 2,
+          palette: state.palette,
+          palettes: state.palettes,
+          sprites: state.sprites,
+          activeSpriteId: state.activeSpriteId,
+          editor: {
+            name: state.editor.name,
+            w: state.editor.w,
+            h: state.editor.h,
+            pixels: flattenLayers(state.editor.layers, state.editor.w, state.editor.h),
+            layers: cloneLayers(state.editor.layers),
+            activeLayerId: state.editor.activeLayerId,
+            whiteWallpaper: state.editor.whiteWallpaper,
+            overlay: persistableOverlay()
+          },
+          sheet: state.sheet,
+          shape: state.shape,
+          brush: state.brush
+        };
+    }
+
+    function persist() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeProjectState()));
+      } catch (err) {
+        status("localStorage full. Export your work.");
+      }
+    }
+
+    function exportProject() {
+      commitMove();
+      const blob = new Blob([JSON.stringify(serializeProjectState(), null, 2)], { type: "application/json" });
+      downloadBlob(blob, `${safeName(state.editor.name || "sprite_pipeline")}.sprite-pipeline.json`);
+      status("Project exported");
+    }
+
+    async function importProject(file) {
+      if (!file) return;
+      try {
+        const imported = JSON.parse(await file.text());
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(imported));
+        loadStateFromObject(imported);
+        syncEditorInputs();
+        syncSheetInputs();
+        renderPalette();
+        renderLibrary();
+        renderCellList();
+        drawAll();
+        status("Project imported");
+      } catch (err) {
+        status("Project import failed");
+      }
+    }
+
+    function loadState() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+        if (!saved) return;
+        loadStateFromObject(saved);
+      } catch {
+        status("Saved state could not be loaded");
+      }
+    }
+
+    function loadStateFromObject(saved) {
+        if (saved.palette) state.palette = saved.palette;
+        if (saved.palettes) state.palettes = saved.palettes;
+        if (saved.sprites) state.sprites = saved.sprites;
+        if (saved.activeSpriteId) state.activeSpriteId = saved.activeSpriteId;
+        if (saved.editor?.pixels) {
+          Object.assign(state.editor, saved.editor);
+          state.editor.layers = saved.editor.layers?.length ? cloneLayers(saved.editor.layers) : [makeLayer("Layer 1", state.editor.w, state.editor.h, saved.editor.pixels)];
+          state.editor.activeLayerId = saved.editor.activeLayerId || state.editor.layers[state.editor.layers.length - 1].id;
+          ensureEditorLayers();
+          state.editor.overlay = { ...defaultOverlay(), ...(saved.editor.overlay || {}) };
+          state.editor.overlay.image = null;
+          state.editor.undo = [];
+          state.editor.redo = [];
+          state.editor.selection = null;
+          state.editor.floating = null;
+          hydrateOverlayImage();
+        }
+        if (saved.sheet) Object.assign(state.sheet, saved.sheet);
+        if (saved.shape) Object.assign(state.shape, saved.shape);
+        if (saved.brush) Object.assign(state.brush, saved.brush);
+    }
+
+    function defaultOverlay() {
+      return {
+        dataUrl: "",
+        image: null,
+        visible: true,
+        opacity: 0.5,
+        x: 0,
+        y: 0,
+        scale: 1,
+        rotation: 0,
+        pixelize: 1
+      };
+    }
+
+    function persistableOverlay() {
+      const overlay = state.editor.overlay || defaultOverlay();
+      return {
+        dataUrl: overlay.dataUrl || "",
+        visible: overlay.visible !== false,
+        opacity: Number(overlay.opacity) || 0,
+        x: Number(overlay.x) || 0,
+        y: Number(overlay.y) || 0,
+        scale: Number(overlay.scale) || 1,
+        rotation: Number(overlay.rotation) || 0,
+        pixelize: Number(overlay.pixelize) || 1
+      };
+    }
+
+    async function hydrateOverlayImage() {
+      const overlay = state.editor.overlay;
+      if (!overlay?.dataUrl) return;
+      try {
+        overlay.image = await dataUrlToImage(overlay.dataUrl);
+        overlayPixelCache.key = "";
+        syncOverlayInputs();
+        drawEditor();
+      } catch {
+        overlay.dataUrl = "";
+        overlay.image = null;
+      }
+    }
+
+    function syncEditorInputs() {
+      ensureEditorLayers();
+      $("spriteW").value = state.editor.w;
+      $("spriteH").value = state.editor.h;
+      $("spriteName").value = state.editor.name;
+      $("gridToggle").checked = state.editor.showGrid;
+      $("onionToggle").checked = state.editor.onion;
+      $("mirrorXBtn").classList.toggle("active", state.editor.mirrorX);
+      $("mirrorYBtn").classList.toggle("active", state.editor.mirrorY);
+      syncEditorWallpaper();
+      syncOverlayInputs();
+      syncShapeInputs();
+      syncBrushInputs();
+      renderLayerList();
+    }
+
+    function renderLayerList() {
+      const root = $("layerList");
+      if (!root) return;
+      ensureEditorLayers();
+      root.innerHTML = "";
+      [...state.editor.layers].reverse().forEach((layer) => {
+        const item = document.createElement("div");
+        item.className = "layer-item" + (layer.id === state.editor.activeLayerId ? " active" : "");
+        item.dataset.layerId = layer.id;
+        item.innerHTML = `
+          <div class="layer-toggles">
+            <label title="Visible"><input type="checkbox" data-layer-visible ${layer.visible !== false ? "checked" : ""}> V</label>
+            <label title="Locked"><input type="checkbox" data-layer-locked ${layer.locked ? "checked" : ""}> L</label>
+          </div>
+          <div>
+            <input type="text" data-layer-name value="${escapeHtml(layer.name)}">
+            <select data-layer-mode>
+              <option value="normal" ${layer.mode !== "palette" ? "selected" : ""}>Normal pixels</option>
+              <option value="palette" ${layer.mode === "palette" ? "selected" : ""}>Palette shader</option>
+            </select>
+            <input class="layer-opacity" type="range" min="0" max="100" value="${Math.round((layer.opacity ?? 1) * 100)}" title="Opacity">
+          </div>
+          <button type="button" data-layer-select>Select</button>
+        `;
+        item.addEventListener("click", (ev) => {
+          if (ev.target.matches("input,button")) return;
+          selectLayer(layer.id);
+        });
+        item.querySelector("[data-layer-select]").addEventListener("click", () => selectLayer(layer.id));
+        item.querySelector("[data-layer-visible]").addEventListener("change", (ev) => {
+          layer.visible = ev.target.checked;
+          drawEditor();
+          persist();
+        });
+        item.querySelector("[data-layer-locked]").addEventListener("change", (ev) => {
+          layer.locked = ev.target.checked;
+          persist();
+        });
+        item.querySelector("[data-layer-name]").addEventListener("change", (ev) => {
+          layer.name = ev.target.value.trim() || "Layer";
+          renderLayerList();
+          persist();
+        });
+        item.querySelector("[data-layer-mode]").addEventListener("change", (ev) => {
+          pushUndo();
+          layer.mode = ev.target.value;
+          if (layer.mode === "palette") {
+            layer.locked = true;
+            if (!layer.palette?.length) layer.palette = state.palette.slice();
+          }
+          renderLayerList();
+          syncPaletteLayerControls();
+          drawEditor();
+          persist();
+        });
+        item.querySelector(".layer-opacity").addEventListener("input", (ev) => {
+          layer.opacity = Number(ev.target.value) / 100;
+          drawEditor();
+          persist();
+        });
+        root.appendChild(item);
+      });
+      syncPaletteLayerControls();
+    }
+
+    function syncPaletteLayerControls() {
+      const panel = $("paletteLayerPanel");
+      if (!panel) return;
+      const layer = activeLayer();
+      const isPalette = layer.mode === "palette";
+      panel.classList.toggle("hidden", !isPalette);
+      if (!isPalette) return;
+      $("paletteLayerMapMode").value = layer.mapMode || "luminance";
+      $("paletteLayerInput").value = normalizedPalette(layer).join(" ");
+      renderPaletteLayerPreview(layer);
+    }
+
+    function renderPaletteLayerPreview(layer = activeLayer()) {
+      const root = $("paletteLayerPreview");
+      if (!root) return;
+      root.innerHTML = "";
+      for (const color of normalizedPalette(layer)) {
+        const chip = document.createElement("span");
+        chip.className = "palette-chip";
+        chip.style.background = color;
+        chip.title = color;
+        root.appendChild(chip);
+      }
+    }
+
+    function applyPaletteLayerColors(colors) {
+      const layer = activeLayer();
+      if (layer.mode !== "palette") {
+        status("Select a palette layer first");
+        return;
+      }
+      const parsed = parsePaletteColors(colors);
+      if (!parsed.length) {
+        status("No palette colors found");
+        return;
+      }
+      pushUndo();
+      layer.palette = parsed;
+      syncPaletteLayerControls();
+      drawEditor();
+      persist();
+      status(`Palette layer updated (${parsed.length} colors)`);
+    }
+
+    function parsePaletteColors(value) {
+      if (!value) return [];
+      const text = typeof value === "string" ? value : JSON.stringify(value);
+      const hexes = [];
+      const hexMatches = text.match(/#?[0-9a-fA-F]{3,8}\b/g) || [];
+      for (const match of hexMatches) {
+        const color = normalizeHexColor(match);
+        if (color && !hexes.includes(color)) hexes.push(color);
+      }
+      return hexes;
+    }
+
+    function normalizeHexColor(color) {
+      if (!color) return null;
+      let value = String(color).trim();
+      if (!value.startsWith("#")) value = `#${value}`;
+      if (/^#[0-9a-fA-F]{3}$/.test(value)) {
+        value = `#${value[1]}${value[1]}${value[2]}${value[2]}${value[3]}${value[3]}`;
+      }
+      if (/^#[0-9a-fA-F]{6}$/.test(value)) return value.toLowerCase();
+      if (/^#[0-9a-fA-F]{8}$/.test(value)) return value.toLowerCase();
+      return null;
+    }
+
+    async function importPaletteLayerValue(raw) {
+      const value = String(raw || "").trim();
+      if (!value) return;
+      if (/^https?:\/\//i.test(value)) {
+        try {
+          const response = await fetch(value);
+          applyPaletteLayerColors(await response.text());
+          return;
+        } catch {
+          status("Palette URL blocked. Paste hexes or import a file.");
+          return;
+        }
+      }
+      applyPaletteLayerColors(value);
+    }
+
+    function selectLayer(id) {
+      commitMove();
+      if (!state.editor.layers.some((layer) => layer.id === id)) return;
+      state.editor.activeLayerId = id;
+      refreshEditorComposite();
+      state.editor.selection = null;
+      state.editor.floating = null;
+      renderLayerList();
+      drawEditor();
+      persist();
+    }
+
+    function addPaletteLayer() {
+      commitMove();
+      pushUndo();
+      const layer = makeLayer(`Palette ${state.editor.layers.length + 1}`);
+      layer.mode = "palette";
+      layer.locked = true;
+      layer.palette = state.palette.slice();
+      layer.mapMode = "luminance";
+      state.editor.layers.push(layer);
+      state.editor.activeLayerId = layer.id;
+      refreshEditorComposite();
+      renderLayerList();
+      drawEditor();
+      persist();
+    }
+
+    function addLayer() {
+      commitMove();
+      pushUndo();
+      const layer = makeLayer(`Layer ${state.editor.layers.length + 1}`);
+      state.editor.layers.push(layer);
+      state.editor.activeLayerId = layer.id;
+      refreshEditorComposite();
+      renderLayerList();
+      drawEditor();
+      persist();
+    }
+
+    function duplicateLayer() {
+      commitMove();
+      const layer = activeLayer();
+      pushUndo();
+      const copy = makeLayer(`${layer.name} copy`, state.editor.w, state.editor.h, layer.pixels);
+      copy.mode = layer.mode;
+      copy.visible = layer.visible;
+      copy.locked = false;
+      copy.opacity = layer.opacity;
+      copy.palette = Array.isArray(layer.palette) ? layer.palette.slice() : state.palette.slice();
+      copy.mapMode = layer.mapMode || "luminance";
+      const index = state.editor.layers.findIndex((item) => item.id === layer.id);
+      state.editor.layers.splice(index + 1, 0, copy);
+      state.editor.activeLayerId = copy.id;
+      refreshEditorComposite();
+      renderLayerList();
+      drawEditor();
+      persist();
+    }
+
+    function deleteLayer() {
+      commitMove();
+      ensureEditorLayers();
+      if (state.editor.layers.length <= 1) {
+        status("Keep at least one layer");
+        return;
+      }
+      pushUndo();
+      const index = state.editor.layers.findIndex((layer) => layer.id === state.editor.activeLayerId);
+      state.editor.layers.splice(index, 1);
+      state.editor.activeLayerId = state.editor.layers[Math.max(0, index - 1)]?.id || state.editor.layers[0].id;
+      refreshEditorComposite();
+      renderLayerList();
+      drawEditor();
+      persist();
+    }
+
+    function moveLayer(delta) {
+      commitMove();
+      const layers = state.editor.layers;
+      const index = layers.findIndex((layer) => layer.id === state.editor.activeLayerId);
+      const next = index + delta;
+      if (index < 0 || next < 0 || next >= layers.length) return;
+      pushUndo();
+      const [layer] = layers.splice(index, 1);
+      layers.splice(next, 0, layer);
+      renderLayerList();
+      drawEditor();
+      persist();
+    }
+
+    function mergeLayerDown() {
+      commitMove();
+      const layers = state.editor.layers;
+      const index = layers.findIndex((layer) => layer.id === state.editor.activeLayerId);
+      if (index <= 0) {
+        status("No layer below to merge into");
+        return;
+      }
+      pushUndo();
+      const top = layers[index];
+      const bottom = layers[index - 1];
+      if (top.mode === "palette") {
+        bottom.pixels = applyPaletteLayerToPixels(bottom.pixels, top, state.editor.w, state.editor.h);
+      } else {
+        for (let i = 0; i < bottom.pixels.length; i++) {
+          bottom.pixels[i] = compositePixel(bottom.pixels[i], top.pixels[i], top.visible === false ? 0 : top.opacity);
+        }
+      }
+      layers.splice(index, 1);
+      state.editor.activeLayerId = bottom.id;
+      refreshEditorComposite();
+      renderLayerList();
+      drawEditor();
+      persist();
+    }
+
+    function exportActiveLayerPng() {
+      ensureEditorLayers();
+      const layer = activeLayer();
+      if (layer.mode === "palette") {
+        status("Cannot export palette layers as PNG");
+        return;
+      }
+      const w = state.editor.w;
+      const h = state.editor.h;
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      const cx = c.getContext("2d");
+      const image = cx.createImageData(w, h);
+      for (let i = 0; i < layer.pixels.length; i++) {
+        const rgba = parsePixelColor(layer.pixels[i]);
+        if (!rgba) continue;
+        image.data[i * 4] = rgba[0];
+        image.data[i * 4 + 1] = rgba[1];
+        image.data[i * 4 + 2] = rgba[2];
+        image.data[i * 4 + 3] = rgba[3];
+      }
+      cx.putImageData(image, 0, 0);
+      c.toBlob((blob) => downloadBlob(blob, `${safeName(layer.name)}_${w}x${h}.png`));
+      status(`Exported layer "${layer.name}" at ${w}x${h}`);
+    }
+
+    function exportAllLayersPng() {
+      ensureEditorLayers();
+      const w = state.editor.w;
+      const h = state.editor.h;
+      const normalLayers = state.editor.layers.filter((l) => l.mode !== "palette");
+      if (!normalLayers.length) {
+        status("No normal layers to export");
+        return;
+      }
+      const files = [];
+      for (const layer of normalLayers) {
+        const c = document.createElement("canvas");
+        c.width = w;
+        c.height = h;
+        const cx = c.getContext("2d");
+        const image = cx.createImageData(w, h);
+        for (let i = 0; i < layer.pixels.length; i++) {
+          const rgba = parsePixelColor(layer.pixels[i]);
+          if (!rgba) continue;
+          image.data[i * 4] = rgba[0];
+          image.data[i * 4 + 1] = rgba[1];
+          image.data[i * 4 + 2] = rgba[2];
+          image.data[i * 4 + 3] = rgba[3];
+        }
+        cx.putImageData(image, 0, 0);
+        files.push({ name: `${safeName(layer.name)}_${w}x${h}.png`, canvas: c });
+      }
+      if (files.length === 1) {
+        files[0].canvas.toBlob((blob) => downloadBlob(blob, files[0].name));
+      } else {
+        (async () => {
+          const zipFiles = [];
+          for (const f of files) {
+            const blob = await new Promise((resolve) => f.canvas.toBlob(resolve));
+            zipFiles.push({ name: f.name, bytes: new Uint8Array(await blob.arrayBuffer()) });
+          }
+          downloadBlob(new Blob([makeZip(zipFiles)], { type: "application/zip" }), `layers_${w}x${h}.zip`);
+        })();
+      }
+      status(`Exported ${files.length} layer(s) at ${w}x${h}`);
+    }
+
+    function duplicateCellSprite() {
+      const i = state.sheet.selected;
+      if (i === null || i < 0) {
+        status("No cell selected");
+        return;
+      }
+      const cell = state.sheet.cells[i];
+      if (!cell?.spriteId) {
+        status("Selected cell has no sprite");
+        return;
+      }
+      const original = state.sprites.find((s) => s.id === cell.spriteId);
+      if (!original) {
+        status("Sprite not found");
+        return;
+      }
+      const copy = {
+        id: crypto.randomUUID(),
+        name: original.name + "_copy",
+        w: original.w,
+        h: original.h,
+        pixels: clonePixels(original.pixels),
+        layers: original.layers ? cloneLayers(original.layers) : undefined,
+        activeLayerId: original.activeLayerId
+      };
+      state.sprites.push(copy);
+      // Place the duplicate in the next empty cell if available
+      let placed = false;
+      for (let j = i + 1; j < state.sheet.cells.length; j++) {
+        if (!state.sheet.cells[j].spriteId) {
+          state.sheet.cells[j] = { spriteId: copy.id, tag: copy.name };
+          selectCell(j);
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) {
+        // Try cells before the current one
+        for (let j = 0; j < i; j++) {
+          if (!state.sheet.cells[j].spriteId) {
+            state.sheet.cells[j] = { spriteId: copy.id, tag: copy.name };
+            selectCell(j);
+            placed = true;
+            break;
+          }
+        }
+      }
+      renderLibrary();
+      renderCellList();
+      drawComposer();
+      persist();
+      status(`Duplicated "${original.name}" → "${copy.name}"`);
+    }
+
+    function syncBrushInputs() {
+      const b = state.brush;
+      $("brushSize").value = b.size;
+      $("brushShape").value = b.shape;
+    }
+
+    function syncShapeInputs() {
+      const s = state.shape;
+      $("shapeFill").checked = s.fill;
+      $("shapeStroke").checked = s.stroke;
+      $("shapeStrokeSize").value = s.strokeSize;
+      $("shapeStrokeColor").value = s.strokeColor;
+    }
+
+    function syncEditorWallpaper() {
+      $("editorStage").classList.toggle("white-wallpaper", state.editor.whiteWallpaper);
+      $("whiteWallpaperBtn").classList.toggle("active", state.editor.whiteWallpaper);
+    }
+
+    function syncOverlayInputs() {
+      const overlay = state.editor.overlay || defaultOverlay();
+      $("overlayVisible").checked = overlay.visible !== false;
+      $("overlayOpacity").value = Math.round((Number(overlay.opacity) || 0) * 100);
+      $("overlayPixelize").value = Math.max(1, Math.round(Number(overlay.pixelize) || 1));
+      syncOverlayPositionSlider("overlayX", "overlayXValue", "x", overlay);
+      syncOverlayPositionSlider("overlayY", "overlayYValue", "y", overlay);
+      $("overlayScale").value = Number(overlay.scale || 1).toFixed(3).replace(/0+$/, "").replace(/\.$/, "");
+      $("overlayRotation").value = Number(overlay.rotation || 0).toFixed(1).replace(/\.0$/, "");
+    }
+
+    function syncOverlayPositionSlider(inputId, valueId, key, overlay) {
+      const input = $(inputId);
+      const value = Number(overlay[key]) || 0;
+      const bounds = overlayPositionBounds(key, overlay, value);
+      input.min = bounds.min;
+      input.max = bounds.max;
+      input.value = value;
+      $(valueId).textContent = formatOverlayNumber(value);
+    }
+
+    function overlayPositionBounds(key, overlay, value) {
+      const range = 64;
+      return {
+        min: Math.floor(value - range),
+        max: Math.ceil(value + range)
+      };
+    }
+
+    function expandOverlayPositionSlider(inputId, valueId, key, overlay) {
+      const input = $(inputId);
+      const range = 64;
+      let min = Number(input.min);
+      let max = Number(input.max);
+      const value = Number(overlay[key]) || 0;
+      if (!Number.isFinite(min) || !Number.isFinite(max) || min >= max) {
+        const bounds = overlayPositionBounds(key, overlay, value);
+        min = bounds.min;
+        max = bounds.max;
+      }
+      while (value <= min + 1) min -= range;
+      while (value >= max - 1) max += range;
+      input.min = Math.floor(min);
+      input.max = Math.ceil(max);
+      input.value = value;
+      $(valueId).textContent = formatOverlayNumber(value);
+    }
+
+    function formatOverlayNumber(value) {
+      return Number(value || 0).toFixed(2).replace(/\.00$/, "").replace(/0$/, "");
+    }
+
+    function syncSheetInputs() {
+      $("sheetCols").value = state.sheet.cols;
+      $("sheetRows").value = state.sheet.rows;
+      $("cellW").value = state.sheet.cellW;
+      $("cellH").value = state.sheet.cellH;
+      $("sheetGridToggle").checked = state.sheet.showGrid;
+      $("labelsToggle").checked = state.sheet.showLabels;
+    }
+
+    function drawAll() {
+      initEditorPixels();
+      drawEditor();
+      drawComposer();
+    }
+
+    function bindEvents() {
+      $("editorTab").addEventListener("click", () => switchModule("editor"));
+      $("composerTab").addEventListener("click", () => switchModule("composer"));
+      $("newSpriteBtn").addEventListener("click", newSprite);
+      $("saveSpriteBtn").addEventListener("click", saveSprite);
+      $("saveStateBtn").addEventListener("click", () => { persist(); status("Saved"); });
+      $("exportProjectBtn").addEventListener("click", exportProject);
+      $("importProjectBtn").addEventListener("click", () => $("importProjectInput").click());
+      $("importProjectInput").addEventListener("change", (ev) => importProject(ev.target.files[0]));
+      $("resetStateBtn").addEventListener("click", () => {
+        if (!confirm("Clear saved Spriteline state?")) return;
+        localStorage.removeItem(STORAGE_KEY);
+        location.reload();
+      });
+      $("colorPicker").addEventListener("input", (ev) => setColor(ev.target.value));
+      $("addColorBtn").addEventListener("click", () => {
+        if (!state.palette.includes(state.color)) state.palette.push(state.color);
+        renderPalette();
+        persist();
+      });
+      $("savePaletteBtn").addEventListener("click", () => {
+        state.palettes.push(state.palette.slice());
+        persist();
+        status("Palette saved");
+      });
+      $("toolGrid").addEventListener("click", (ev) => {
+        const btn = ev.target.closest("button[data-tool]");
+        if (!btn) return;
+        setTool(btn.dataset.tool);
+        drawEditor();
+      });
+      $("mirrorXBtn").addEventListener("click", () => {
+        if (mirrorSelection("x")) return;
+        state.editor.mirrorX = !state.editor.mirrorX;
+        $("mirrorXBtn").classList.toggle("active", state.editor.mirrorX);
+      });
+      $("mirrorYBtn").addEventListener("click", () => {
+        if (mirrorSelection("y")) return;
+        state.editor.mirrorY = !state.editor.mirrorY;
+        $("mirrorYBtn").classList.toggle("active", state.editor.mirrorY);
+      });
+      $("copySelectionBtn").addEventListener("click", copySelection);
+      $("pasteSelectionBtn").addEventListener("click", pasteSelection);
+      $("addLayerBtn").addEventListener("click", addLayer);
+      $("addPaletteLayerBtn").addEventListener("click", addPaletteLayer);
+      $("duplicateLayerBtn").addEventListener("click", duplicateLayer);
+      $("deleteLayerBtn").addEventListener("click", deleteLayer);
+      $("layerUpBtn").addEventListener("click", () => moveLayer(1));
+      $("layerDownBtn").addEventListener("click", () => moveLayer(-1));
+      $("exportLayerBtn").addEventListener("click", exportActiveLayerPng);
+      $("exportAllLayersBtn").addEventListener("click", exportAllLayersPng);
+      $("mergeLayerBtn").addEventListener("click", mergeLayerDown);
+      $("paletteLayerMapMode").addEventListener("change", (ev) => {
+        const layer = activeLayer();
+        if (layer.mode !== "palette") return;
+        pushUndo();
+        layer.mapMode = ev.target.value;
+        drawEditor();
+        persist();
+      });
+      $("applyPaletteLayerBtn").addEventListener("click", () => importPaletteLayerValue($("paletteLayerInput").value));
+      $("capturePaletteLayerBtn").addEventListener("click", () => applyPaletteLayerColors(state.palette.join(" ")));
+      $("paletteLayerReverseBtn").addEventListener("click", () => {
+        const layer = activeLayer();
+        if (layer.mode !== "palette") return;
+        pushUndo();
+        layer.palette = normalizedPalette(layer).slice().reverse();
+        syncPaletteLayerControls();
+        drawEditor();
+        persist();
+      });
+      $("paletteLayerFile").addEventListener("change", async (ev) => {
+        const file = ev.target.files[0];
+        if (!file) return;
+        applyPaletteLayerColors(await file.text());
+        ev.target.value = "";
+      });
+      $("onionToggle").addEventListener("change", (ev) => { state.editor.onion = ev.target.checked; drawEditor(); persist(); });
+      $("gridToggle").addEventListener("change", (ev) => { state.editor.showGrid = ev.target.checked; drawEditor(); persist(); });
+      $("whiteWallpaperBtn").addEventListener("click", () => {
+        state.editor.whiteWallpaper = !state.editor.whiteWallpaper;
+        syncEditorWallpaper();
+        persist();
+      });
+      $("overlayImageInput").addEventListener("change", (ev) => importTraceOverlay(ev.target.files[0]));
+      $("overlayVisible").addEventListener("change", (ev) => {
+        state.editor.overlay.visible = ev.target.checked;
+        drawEditor();
+        persist();
+      });
+      $("overlayOpacity").addEventListener("input", (ev) => {
+        state.editor.overlay.opacity = Number(ev.target.value) / 100;
+        drawEditor();
+        persist();
+      });
+      $("overlayPixelize").addEventListener("input", (ev) => {
+        state.editor.overlay.pixelize = Number(ev.target.value);
+        overlayPixelCache.key = "";
+        drawEditor();
+        persist();
+      });
+      for (const [id, key] of [["overlayX", "x"], ["overlayY", "y"], ["overlayScale", "scale"], ["overlayRotation", "rotation"]]) {
+        $(id).addEventListener("input", (ev) => {
+          const value = Number(ev.target.value);
+          state.editor.overlay[key] = Number.isFinite(value) ? value : defaultOverlay()[key];
+          if (key === "x") expandOverlayPositionSlider("overlayX", "overlayXValue", "x", state.editor.overlay);
+          if (key === "y") expandOverlayPositionSlider("overlayY", "overlayYValue", "y", state.editor.overlay);
+          if (key === "scale") {
+            syncOverlayPositionSlider("overlayX", "overlayXValue", "x", state.editor.overlay);
+            syncOverlayPositionSlider("overlayY", "overlayYValue", "y", state.editor.overlay);
+          }
+          drawEditor();
+          persist();
+        });
+      }
+      $("fitOverlayBtn").addEventListener("click", fitOverlayToSprite);
+      $("bakeOverlayBtn").addEventListener("click", bakeOverlayToSprite);
+      $("clearOverlayBtn").addEventListener("click", clearTraceOverlay);
+
+      $("shapeFill").addEventListener("change", (ev) => { state.shape.fill = ev.target.checked; persist(); });
+      $("shapeStroke").addEventListener("change", (ev) => { state.shape.stroke = ev.target.checked; persist(); });
+      $("shapeStrokeSize").addEventListener("input", (ev) => { state.shape.strokeSize = clampInt(ev.target.value, 1, 32); persist(); });
+      $("shapeStrokeColor").addEventListener("input", (ev) => { state.shape.strokeColor = ev.target.value; persist(); });
+
+      $("brushSize").addEventListener("input", (ev) => { state.brush.size = clampInt(ev.target.value, 1, 32); persist(); });
+      $("brushShape").addEventListener("change", (ev) => { state.brush.shape = ev.target.value; persist(); });
+
+
+      editorCanvas.addEventListener("mousedown", beginEditorAction);
+      editorCanvas.addEventListener("mousemove", moveEditorAction);
+      window.addEventListener("mouseup", endEditorAction);
+      editorCanvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
+      editorCanvas.addEventListener("wheel", (ev) => zoomCanvas(ev, state.editor, drawEditor), { passive: false });
+
+      $("applySheetBtn").addEventListener("click", applySheetSettings);
+      $("clearSheetBtn").addEventListener("click", () => {
+        state.sheet.cells = makeEmptyCells();
+        selectCell(null);
+        drawComposer();
+        persist();
+      });
+      $("sheetGridToggle").addEventListener("change", (ev) => { state.sheet.showGrid = ev.target.checked; drawComposer(); persist(); });
+      $("labelsToggle").addEventListener("change", (ev) => { state.sheet.showLabels = ev.target.checked; drawComposer(); persist(); });
+      composerCanvas.addEventListener("mousedown", beginComposerAction);
+      composerCanvas.addEventListener("mousemove", moveComposerAction);
+      composerCanvas.addEventListener("wheel", (ev) => zoomCanvas(ev, state.sheet, drawComposer), { passive: false });
+      composerCanvas.addEventListener("dragover", (ev) => ev.preventDefault());
+      composerCanvas.addEventListener("drop", (ev) => {
+        ev.preventDefault();
+        const spriteId = ev.dataTransfer.getData("application/x-sprite-id");
+        const fromCell = ev.dataTransfer.getData("application/x-cell-index");
+        const target = composerCellAt(ev);
+        if (target < 0) return;
+        if (spriteId) setCellSprite(target, spriteId);
+        if (fromCell !== "") swapCells(Number(fromCell), target);
+      });
+      $("applyTagBtn").addEventListener("click", () => {
+        const i = state.sheet.selected;
+        if (i === null || i < 0) return;
+        state.sheet.cells[i].tag = $("cellTagInput").value;
+        renderCellList();
+        drawComposer();
+        persist();
+      });
+      $("removeCellBtn").addEventListener("click", () => {
+        const i = state.sheet.selected;
+        if (i === null || i < 0) return;
+        state.sheet.cells[i] = { spriteId: null, tag: "" };
+        renderCellList();
+        drawComposer();
+        persist();
+      });
+      $("exportPngBtn").addEventListener("click", exportPng);
+      $("exportJsonBtn").addEventListener("click", exportJson);
+      $("exportZipBtn").addEventListener("click", exportZip);
+      $("duplicateCellSpriteBtn").addEventListener("click", duplicateCellSprite);
+      $("importSpritePng").addEventListener("change", (ev) => importSpritePng(ev.target.files[0]));
+      $("importSheetPng").addEventListener("change", (ev) => pendingSheetImage = ev.target.files[0]);
+      $("importSheetJson").addEventListener("change", (ev) => pendingSheetJson = ev.target.files[0]);
+      $("importSheetBtn").addEventListener("click", importSheet);
+      window.addEventListener("resize", resizeCanvases);
+      window.addEventListener("keydown", handleKeys);
+      window.addEventListener("keyup", (ev) => { if (ev.code === "Space") spaceDown = false; });
+      setInterval(persist, 5000);
+    }
+
+    function switchModule(module) {
+      state.module = module;
+      $("editorModule").classList.toggle("active", module === "editor");
+      $("composerModule").classList.toggle("active", module === "composer");
+      $("editorTab").classList.toggle("active", module === "editor");
+      $("composerTab").classList.toggle("active", module === "composer");
+      resizeCanvases();
+    }
+
+    let spaceDown = false;
+    function handleKeys(ev) {
+      if (ev.code === "Space") spaceDown = true;
+      const target = ev.target;
+      const editingText = target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z") {
+        ev.preventDefault();
+        if (ev.shiftKey) redo(); else undo();
+      }
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "y") {
+        ev.preventDefault();
+        redo();
+      }
+      if (!editingText && (ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "c") {
+        ev.preventDefault();
+        copySelection();
+      }
+      if (!editingText && (ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "v") {
+        ev.preventDefault();
+        pasteSelection();
+      }
+    }
+
+    function zoomCanvas(ev, model, redraw) {
+      ev.preventDefault();
+      const canvas = ev.currentTarget;
+      const p = canvasPoint(ev, canvas);
+      const old = model.zoom;
+      const factor = ev.deltaY < 0 ? 1.18 : 1 / 1.18;
+      model.zoom = Math.max(0.25, Math.min(64, model.zoom * factor));
+      model.panX = p.x - (p.x - model.panX) * (model.zoom / old);
+      model.panY = p.y - (p.y - model.panY) * (model.zoom / old);
+      redraw();
+      persist();
+    }
+
+    function beginComposerAction(ev) {
+      if (ev.button === 1 || ev.button === 2 || ev.shiftKey || spaceDown) {
+        panning = true;
+        panStart = { x: ev.clientX, y: ev.clientY, panX: state.sheet.panX, panY: state.sheet.panY };
+        return;
+      }
+      const index = composerCellAt(ev);
+      if (index >= 0) {
+        selectCell(index);
+        composerDragIndex = state.sheet.cells[index].spriteId ? index : null;
+      }
+    }
+
+    function moveComposerAction(ev) {
+      if (!panning || !panStart) return;
+      state.sheet.panX = panStart.panX + ev.clientX - panStart.x;
+      state.sheet.panY = panStart.panY + ev.clientY - panStart.y;
+      drawComposer();
+    }
+
+    window.addEventListener("mouseup", (ev) => {
+      if (composerDragIndex !== null && !panning) {
+        const target = composerCellAt(ev);
+        if (target >= 0 && target !== composerDragIndex) swapCells(composerDragIndex, target);
+      }
+      composerDragIndex = null;
+    });
+
+    function swapCells(a, b) {
+      if (a === b || a < 0 || b < 0) return;
+      const tmp = state.sheet.cells[a];
+      state.sheet.cells[a] = state.sheet.cells[b];
+      state.sheet.cells[b] = tmp;
+      selectCell(b);
+      persist();
+    }
+
+    function bootSample() {
+      if (state.sprites.length) return;
+      const sprite = { id: crypto.randomUUID(), name: "sample_idle_0", w: 16, h: 16, pixels: makePixels(16, 16) };
+      const set = (x, y, c) => sprite.pixels[y * 16 + x] = c;
+      for (let y = 4; y < 13; y++) for (let x = 5; x < 11; x++) set(x, y, "#45f5df");
+      for (let y = 1; y < 5; y++) for (let x = 6; x < 10; x++) set(x, y, "#f3f6ff");
+      set(6, 2, "#050407"); set(9, 2, "#050407");
+      for (let x = 4; x < 12; x++) set(x, 13, "#ff477e");
+      sprite.layers = [makeLayer("Layer 1", sprite.w, sprite.h, sprite.pixels)];
+      sprite.activeLayerId = sprite.layers[0].id;
+      state.sprites.push(sprite);
+      state.activeSpriteId = sprite.id;
+      state.editor.name = sprite.name;
+      state.editor.w = sprite.w;
+      state.editor.h = sprite.h;
+      state.editor.layers = cloneLayers(sprite.layers);
+      state.editor.activeLayerId = sprite.activeLayerId;
+      ensureEditorLayers();
+      state.sheet.cells[0] = { spriteId: sprite.id, tag: "sample_idle_0" };
+    }
+
+    function syncAll() {
+      initEditorPixels();
+      ensureSheetCells();
+      syncEditorInputs();
+      syncSheetInputs();
+      syncShapeInputs();
+      syncBrushInputs();
+      renderPalette();
+      renderLibrary();
+      renderCellList();
+    }
+
+    loadState();
+    ensureSheetCells();
+    bootSample();
+    bindEvents();
+    syncAll();
+    resizeCanvases();
+    persist();
+  })();
+  </script>
+</body>
+</html>
