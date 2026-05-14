@@ -9,6 +9,7 @@
 - [x] Added `package.json` scripts for local serving and test validation.
 - [x] Added `.gitignore` for dependency folders, logs, and OS/editor noise.
 - [x] Added GitHub Pages friendly static structure.
+- [x] Added GitHub Actions workflow for Pages deployment from `main`.
 - [x] Initialized Git metadata and pointed `origin` at `https://github.com/nothing2me/spriteline.git`.
 - [x] Created an initial local release commit.
 
@@ -18,7 +19,7 @@
 - [ ] Capture at least one screenshot or short GIF for the GitHub README.
 - [ ] Decide on a license before accepting outside contributions.
 - [ ] Push the folder to GitHub.
-- [ ] Enable GitHub Pages from the repository settings if you want a hosted version.
+- [ ] In GitHub repository settings, set Pages source to GitHub Actions if it is not already selected.
 - [ ] Create a `v1.0.0` GitHub release with a short changelog and attach a zipped copy of the folder.
 
 ## Good Next Polish
